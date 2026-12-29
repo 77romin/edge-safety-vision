@@ -52,14 +52,39 @@ VLM은 해석만 맡는다. 조치는 모델이 직접 내리지 않고, 검증 
 | CV 단독 vs CV+VLM 헛알람 비교 | `docs/assets/cv_vs_vlm.png` | Day 5 | `tools/plot_results.py vlm` |
 | VLM 판단 예시 (프레임 + JSON 출력) | `docs/assets/vlm_*.png` | Day 5 | 수동 캡처 |
 
-## 결과 (작성 예정)
+## 결과 (진행 중)
 
-| Format | mAP50 | mAP50-95 | Latency p50 / p95 (ms) | FPS | Size (MB) |
-|---|---|---|---|---|---|
-| PyTorch FP32 | | | | | |
-| ONNX Runtime | | | | | |
-| TensorRT FP16 | | | | | |
-| TensorRT INT8 | | | | | |
+### 탐지 성능 (테스트셋 500장, YOLO11n)
+
+| 클래스 | Precision | Recall | mAP50 | mAP50-95 |
+|---|---|---|---|---|
+| helmet | 0.943 | 0.893 | 0.950 | 0.641 |
+| head (미착용) | 0.917 | 0.833 | 0.895 | 0.606 |
+
+ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표를 본다.
+
+### 미착용(head) 임계값: 놓침과 헛알람의 교환
+
+![head threshold](docs/assets/head_threshold.png)
+
+| head conf | Recall | 헛알람 | 놓침 |
+|---|---|---|---|
+| 0.25 (기본) | 0.884 | 91 | 67 |
+| **0.10 (채택)** | **0.903** | 138 | 56 |
+
+임계값을 낮춰 놓침을 줄이고, 늘어난 헛알람은 VLM 단계에서 거른다. 단, 미착용을 착용으로 오인하는 16~19건은 임계값과 무관해 별도 대책이 필요하다 ([실험 기록](docs/experiments.md)).
+
+### 엣지 추론 속도 (Mac mini, Apple M6)
+
+![benchmark mac](docs/assets/benchmark_mac.png)
+
+| Format (device) | mAP50 | Latency p50 (ms) | FPS |
+|---|---|---|---|
+| PyTorch (MPS) | 0.923 | 7.6 | 133 |
+| PyTorch (CPU) | 0.923 | 21.7 | 46 |
+| ONNX Runtime (CPU) | 0.922 | 16.1 | 61 |
+| TensorRT FP16 (T4) | | | |
+| TensorRT INT8 (T4) | | | |
 
 ## 폴더
 
