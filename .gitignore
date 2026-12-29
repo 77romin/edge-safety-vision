@@ -1,0 +1,11 @@
+datasets/
+runs/
+*.pt
+*.onnx
+*.engine
+__pycache__/
+.ipynb_checkpoints/
+docs/eval/fp/
+docs/eval/fn/
+.env
+kaggle.json

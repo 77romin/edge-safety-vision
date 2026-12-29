@@ -1,0 +1,7 @@
+ultralytics>=8.3
+opencv-python
+pyyaml
+numpy
+onnx
+onnxruntime
+# GPU 환경에서는 onnxruntime 대신 onnxruntime-gpu
