@@ -1,6 +1,7 @@
 ultralytics>=8.3
 opencv-python
 pyyaml
+matplotlib
 numpy
 onnx
 onnxruntime
