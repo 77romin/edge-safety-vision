@@ -41,6 +41,17 @@ VLM은 해석만 맡는다. 조치는 모델이 직접 내리지 않고, 검증 
 2. **헛알람을 줄인다:** CV 단독 대비 CV+VLM 오탐 감소율
 3. **현장에서 돈다:** 실시간 처리 FPS, 이벤트 발생부터 알림까지의 지연
 
+## 데모 (작성 예정)
+
+| 자료 | 파일 | 만드는 날 | 생성 방법 |
+|---|---|---|---|
+| 현장 영상 탐지 GIF (잘 된 장면 + 놓친 장면) | `docs/assets/demo_*.gif` | Day 1~2 | `tools/demo_gif.py` |
+| 학습 곡선, PR 곡선, Confusion matrix | `docs/assets/train_*.png` | Day 1~2 | ultralytics 학습 산출물 |
+| 포맷별 지연·정확도 비교 | `docs/assets/benchmark.png` | Day 3 | `tools/plot_results.py benchmark` |
+| 실시간 RTSP 파이프라인 동작 GIF | `docs/assets/stream.gif` | Day 4 | 화면 녹화 |
+| CV 단독 vs CV+VLM 헛알람 비교 | `docs/assets/cv_vs_vlm.png` | Day 5 | `tools/plot_results.py vlm` |
+| VLM 판단 예시 (프레임 + JSON 출력) | `docs/assets/vlm_*.png` | Day 5 | 수동 캡처 |
+
 ## 결과 (작성 예정)
 
 | Format | mAP50 | mAP50-95 | Latency p50 / p95 (ms) | FPS | Size (MB) |
@@ -59,7 +70,8 @@ optimize/   ONNX·TensorRT 변환과 벤치마크
 stream/     RTSP 수신 → 추론 → 이벤트
 vlm/        VLM 해석과 2차 검증
 serve/      FastAPI·gRPC·MQTT, docker compose
-docs/       실험 기록, 평가 결과, 다이어그램
+docs/       실험 기록, 평가 결과, README용 그림(docs/assets)
+tools/      데모 GIF, 비교 그래프 생성
 notebooks/  Colab 실행 노트북
 ```
 
