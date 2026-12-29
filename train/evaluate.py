@@ -47,6 +47,7 @@ def main():
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--iou", type=float, default=0.5)
     ap.add_argument("--max-save", type=int, default=60)
+    ap.add_argument("--device", default=None, help="mps / cpu / 0")
     a = ap.parse_args()
 
     out = Path(a.out)
@@ -55,7 +56,8 @@ def main():
     model = YOLO(a.weights)
 
     # 1) 정량 평가
-    m = model.val(data=a.data, split="test", plots=True, project=str(out), name="val", exist_ok=True)
+    m = model.val(data=a.data, split="test", plots=True, conf=0.001, device=a.device,
+                project=str(out.resolve()), name="val", exist_ok=True)
     names = model.names
     per_class = {}
     for i, c in enumerate(m.box.ap_class_index):
@@ -72,13 +74,14 @@ def main():
     img_dir = root / cfg["test"]
     lbl_dir = root / cfg["test"].replace("images", "labels")
     rows, saved_fp, saved_fn = [], 0, 0
+    by_cls = {n: {"fp": 0, "fn": 0} for n in names.values()}
     for img_path in sorted(img_dir.iterdir()):
         img = cv2.imread(str(img_path))
         if img is None:
             continue
         h, w = img.shape[:2]
         gt = load_gt(lbl_dir / f"{img_path.stem}.txt", w, h)
-        r = model.predict(img, conf=a.conf, verbose=False)[0]
+        r = model.predict(img, conf=a.conf, device=a.device, verbose=False)[0]
         preds = [(int(c), b.tolist()) for c, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.xyxy.cpu().numpy())]
 
         matched_gt = set()
@@ -97,6 +100,10 @@ def main():
                 fps.append((pc, pb))
         fns = [g for gi, g in enumerate(gt) if gi not in matched_gt]
         rows.append({"image": img_path.name, "gt": len(gt), "pred": len(preds), "fp": len(fps), "fn": len(fns)})
+        for c, _ in fps:
+            by_cls[names[c]]["fp"] += 1
+        for c, _ in fns:
+            by_cls[names[c]]["fn"] += 1
 
         def draw(items, color, tag):
             vis = img.copy()
@@ -117,7 +124,9 @@ def main():
         wr = csv.DictWriter(f, fieldnames=["image", "gt", "pred", "fp", "fn"])
         wr.writeheader()
         wr.writerows(rows)
-    print(f"FP total={sum(r['fp'] for r in rows)}, FN total={sum(r['fn'] for r in rows)}, images={len(rows)}")
+    print(f"FP total={sum(r['fp'] for r in rows)}, FN total={sum(r['fn'] for r in rows)}, images={len(rows)}, conf={a.conf}")
+    print("per class:", by_cls)
+    (out / "errors_by_class.json").write_text(json.dumps({"conf": a.conf, "by_class": by_cls}, indent=2))
 
 
 if __name__ == "__main__":
