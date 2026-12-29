@@ -4,7 +4,7 @@
     python data/voc2yolo.py --src /content/hardhat --dst /content/datasets/hardhat
 
 src 구조: src/images/*.png, src/annotations/*.xml
-클래스: helmet(안전모 착용 머리), head(미착용 머리), person
+클래스: helmet(안전모 착용 머리), head(미착용 머리), person (--drop person 으로 제외 가능)
 """
 import argparse
 import random
@@ -12,7 +12,8 @@ import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-CLASSES = ["helmet", "head", "person"]
+ALL_CLASSES = ["helmet", "head", "person"]
+CLASSES = list(ALL_CLASSES)
 
 
 def convert(xml_path: Path) -> list[str]:
@@ -42,7 +43,10 @@ def main():
     ap.add_argument("--dst", required=True)
     ap.add_argument("--split", default="0.8,0.1,0.1")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--drop", nargs="*", default=[], help="제외할 클래스 (예: --drop person)")
     a = ap.parse_args()
+    for d in a.drop:
+        CLASSES.remove(d)
 
     src, dst = Path(a.src), Path(a.dst)
     xmls = sorted((src / "annotations").glob("*.xml"))
