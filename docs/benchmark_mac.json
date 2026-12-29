@@ -1,0 +1,45 @@
+{
+  "device": "0",
+  "imgsz": 640,
+  "rows": [
+    {
+      "model": "best.pt (mps)",
+      "device": "mps",
+      "size_mb": 5.3,
+      "map50": 0.9226,
+      "map50_95": 0.6234,
+      "p50_ms": 7.57,
+      "p95_ms": 8.15,
+      "pre_ms": 0.4,
+      "infer_ms": 2.98,
+      "post_ms": 3.85,
+      "fps": 133.3
+    },
+    {
+      "model": "best.pt (cpu)",
+      "device": "cpu",
+      "size_mb": 5.3,
+      "map50": 0.9226,
+      "map50_95": 0.6234,
+      "p50_ms": 21.68,
+      "p95_ms": 23.12,
+      "pre_ms": 0.28,
+      "infer_ms": 21.14,
+      "post_ms": 0.18,
+      "fps": 45.9
+    },
+    {
+      "model": "best.onnx (cpu)",
+      "device": "cpu",
+      "size_mb": 10.1,
+      "map50": 0.9216,
+      "map50_95": 0.6219,
+      "p50_ms": 16.12,
+      "p95_ms": 18.94,
+      "pre_ms": 0.61,
+      "infer_ms": 14.97,
+      "post_ms": 0.4,
+      "fps": 60.9
+    }
+  ]
+}

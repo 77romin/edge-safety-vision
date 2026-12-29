@@ -1,0 +1,113 @@
+{
+  "helmet_conf": 0.25,
+  "rows": [
+    {
+      "head_conf": 0.05,
+      "tp": 531,
+      "fp": 190,
+      "fn": 49,
+      "missed_as_helmet": 16,
+      "recall": 0.9155,
+      "precision": 0.7365
+    },
+    {
+      "head_conf": 0.08,
+      "tp": 528,
+      "fp": 153,
+      "fn": 52,
+      "missed_as_helmet": 16,
+      "recall": 0.9103,
+      "precision": 0.7753
+    },
+    {
+      "head_conf": 0.1,
+      "tp": 524,
+      "fp": 138,
+      "fn": 56,
+      "missed_as_helmet": 16,
+      "recall": 0.9034,
+      "precision": 0.7915
+    },
+    {
+      "head_conf": 0.12,
+      "tp": 523,
+      "fp": 127,
+      "fn": 57,
+      "missed_as_helmet": 16,
+      "recall": 0.9017,
+      "precision": 0.8046
+    },
+    {
+      "head_conf": 0.15,
+      "tp": 521,
+      "fp": 114,
+      "fn": 59,
+      "missed_as_helmet": 17,
+      "recall": 0.8983,
+      "precision": 0.8205
+    },
+    {
+      "head_conf": 0.18,
+      "tp": 515,
+      "fp": 103,
+      "fn": 65,
+      "missed_as_helmet": 17,
+      "recall": 0.8879,
+      "precision": 0.8333
+    },
+    {
+      "head_conf": 0.2,
+      "tp": 515,
+      "fp": 102,
+      "fn": 65,
+      "missed_as_helmet": 17,
+      "recall": 0.8879,
+      "precision": 0.8347
+    },
+    {
+      "head_conf": 0.25,
+      "tp": 513,
+      "fp": 91,
+      "fn": 67,
+      "missed_as_helmet": 17,
+      "recall": 0.8845,
+      "precision": 0.8493
+    },
+    {
+      "head_conf": 0.3,
+      "tp": 506,
+      "fp": 82,
+      "fn": 74,
+      "missed_as_helmet": 18,
+      "recall": 0.8724,
+      "precision": 0.8605
+    },
+    {
+      "head_conf": 0.35,
+      "tp": 505,
+      "fp": 71,
+      "fn": 75,
+      "missed_as_helmet": 18,
+      "recall": 0.8707,
+      "precision": 0.8767
+    },
+    {
+      "head_conf": 0.4,
+      "tp": 495,
+      "fp": 63,
+      "fn": 85,
+      "missed_as_helmet": 18,
+      "recall": 0.8534,
+      "precision": 0.8871
+    },
+    {
+      "head_conf": 0.5,
+      "tp": 484,
+      "fp": 48,
+      "fn": 96,
+      "missed_as_helmet": 19,
+      "recall": 0.8345,
+      "precision": 0.9098
+    }
+  ]
+}
