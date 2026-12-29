@@ -9,3 +9,4 @@ docs/eval/fp/
 docs/eval/fn/
 .env
 kaggle.json
+.venv/
