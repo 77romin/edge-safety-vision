@@ -45,6 +45,29 @@
   - 보고 수치는 이 테스트셋 결과를 쓴다
 - 다음: FN 이미지 유형 분류(작은 머리·가림·군중), conf 임계값별 head recall/precision 곡선
 
+## E02b · 오류 유형 분석 (Day 1 저녁, tools/analyze_errors.py)
+
+- 기준: 테스트셋, conf 0.25, IoU 0.5
+
+| head FN 유형 | 개수 | 비율 | 해석 |
+|---|---|---|---|
+| edge (가장자리·반사 패딩) | 21 | 31% | 데이터 특성. 실제 CCTV와 거리가 있음 |
+| other (가림·역광·군중 등) | 14 | 21% | 진짜 모델 한계 → 이미지로 확인 |
+| class_confused (head를 helmet으로) | 12 | 18% | **가장 위험. 미착용을 착용으로 보고해 알람 자체가 안 울림** |
+| tiny (짧은 변 12px 미만) | 12 | 18% | 해상도 한계 |
+| low_conf (0.05~0.25로는 잡음) | 8 | 12% | 임계값 조정으로 회수 가능 |
+
+- head FP 91: background 52%, edge 37%, class_confused 11%
+- 참고 지표 (보고용 원본 수치는 E02 유지):
+  - head 정답 580, 맞춤 513 → recall 0.833
+  - edge·tiny 33개를 평가에서 뺄 경우 513/547 = 0.938, low_conf 8개까지 회수하면 521/547 = 0.952
+  - edge에는 반사 패딩 외에 실제로 화면 끝에 잘린 사람도 섞여 있어, 제외 지표는 참고용으로만 쓴다
+- 설계에 주는 의미:
+  - VLM은 CV가 올린 이벤트만 본다. CV가 head를 helmet으로 착각하면(18%) VLM은 그 장면을 볼 기회조차 없다
+  - 따라서 CV는 **놓치지 않는 쪽(recall)** 으로, VLM은 **헛알람을 거르는 쪽(precision)** 으로 역할을 나눈다
+  - 구체적으로 head만 conf 임계값을 낮추고, 늘어난 헛알람은 VLM이 거르게 한다
+- 다음 (Day 2): head 전용 임계값 sweep(recall/FP 곡선), fn_other 14건 눈으로 분류
+
 ## E03 · ONNX / TensorRT (Day 2~3)
 
 | Format | mAP50 | p50 / p95 (ms) | FPS | Size |
