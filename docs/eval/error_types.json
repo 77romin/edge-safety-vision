@@ -1,0 +1,35 @@
+{
+  "conf": 0.25,
+  "gt_count": {
+    "helmet": 1832,
+    "head": 580
+  },
+  "fn": {
+    "helmet": {
+      "tiny": 36,
+      "other": 32,
+      "edge": 32,
+      "low_conf": 21,
+      "class_confused": 4
+    },
+    "head": {
+      "other": 14,
+      "low_conf": 8,
+      "edge": 21,
+      "class_confused": 12,
+      "tiny": 12
+    }
+  },
+  "fp": {
+    "helmet": {
+      "background": 119,
+      "edge": 61,
+      "class_confused": 20
+    },
+    "head": {
+      "background": 47,
+      "edge": 34,
+      "class_confused": 10
+    }
+  }
+}
