@@ -123,6 +123,8 @@ def main():
     ax2 = ax1.twinx()
     ax2.bar(xs, [r["fp"] for r in rows], width=0.012, color="#ff6f59", alpha=0.35, label="false alarms (FP)")
     ax2.set_ylabel("false alarms")
+    ax1.set_zorder(ax2.get_zorder() + 1)  # 선이 막대 위에 보이도록
+    ax1.patch.set_visible(False)
     for ax in (ax1, ax2):
         ax.spines["top"].set_visible(False)
     h1, l1 = ax1.get_legend_handles_labels()
