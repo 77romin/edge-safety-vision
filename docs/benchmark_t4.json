@@ -1,0 +1,71 @@
+{
+  "device": "0",
+  "imgsz": 640,
+  "rows": [
+    {
+      "model": "best.pt (0)",
+      "device": "0",
+      "size_mb": 5.3,
+      "map50": 0.9232,
+      "map50_95": 0.6232,
+      "p50_ms": 10.64,
+      "p95_ms": 13.05,
+      "pre_ms": 1.21,
+      "infer_ms": 8.03,
+      "post_ms": 1.01,
+      "fps": 90.7
+    },
+    {
+      "model": "best.onnx (0)",
+      "device": "0",
+      "size_mb": 10.1,
+      "map50": 0.9215,
+      "map50_95": 0.6219,
+      "p50_ms": 6.55,
+      "p95_ms": 7.62,
+      "pre_ms": 1.11,
+      "infer_ms": 4.12,
+      "post_ms": 0.99,
+      "fps": 150.2
+    },
+    {
+      "model": "best_fp32.engine (0)",
+      "device": "0",
+      "size_mb": 72.1,
+      "map50": 0.9215,
+      "map50_95": 0.6219,
+      "p50_ms": 5.7,
+      "p95_ms": 7.73,
+      "pre_ms": 1.15,
+      "infer_ms": 3.23,
+      "post_ms": 0.97,
+      "fps": 169.7
+    },
+    {
+      "model": "best_fp16.engine (0)",
+      "device": "0",
+      "size_mb": 54.0,
+      "map50": 0.9215,
+      "map50_95": 0.6206,
+      "p50_ms": 4.04,
+      "p95_ms": 5.41,
+      "pre_ms": 1.11,
+      "infer_ms": 1.61,
+      "post_ms": 0.96,
+      "fps": 236.3
+    },
+    {
+      "model": "best_int8.engine (0)",
+      "device": "0",
+      "size_mb": 45.6,
+      "map50": 0.9187,
+      "map50_95": 0.6198,
+      "p50_ms": 4.32,
+      "p95_ms": 5.46,
+      "pre_ms": 1.15,
+      "infer_ms": 1.8,
+      "post_ms": 0.99,
+      "fps": 224.4
+    }
+  ]
+}
