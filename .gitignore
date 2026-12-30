@@ -10,3 +10,5 @@ docs/eval/fn/
 .env
 kaggle.json
 .venv/
+samples/
+stream/out/
