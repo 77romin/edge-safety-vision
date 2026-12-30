@@ -1,0 +1,4 @@
+# 로컬 테스트용 최소 설정. 어떤 경로(cam1, cam2 ...)로든 송출·수신을 허용한다.
+# 실행: mediamtx stream/mediamtx.yml
+paths:
+  all_others:
