@@ -8,9 +8,12 @@
     [수신 스레드] 최신 프레임 1장만 보관 (추론이 밀리면 오래된 프레임은 버린다)
     [메인 루프]   추론 → 클래스별 임계값 → 이벤트 규칙 → 저장
 
-이벤트 규칙:
-    미착용(head)이 --min-frames 프레임 연속 보이면 이벤트 1건.
-    이후 --cooldown 초 동안은 새 이벤트를 만들지 않는다 (같은 상황의 중복 알람 억제).
+이벤트 규칙 (--dedupe):
+    track (기본)  미착용 머리를 프레임 사이에서 추적한다. 한 사람이 --min-frames 프레임 이상 보이면
+                  그 사람에 대해 1번만 알린다. --realert 초가 지나도 계속 있으면 다시 알린다.
+    time          미착용이 --min-frames 프레임 연속 보이면 이벤트, 이후 --cooldown 초 동안 억제.
+                  (사람을 구분하지 않아 같은 사람에게 알람이 반복된다)
+    어느 쪽을 쓰든 time 규칙이었다면 몇 건이었을지도 함께 세어 summary에 남긴다 (비교용).
 
 출력 (--out 폴더):
     events.jsonl      이벤트마다 한 줄 (시각, 미착용 수, 박스, 지연)
@@ -25,6 +28,8 @@ from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
+
+from tracker import HeadTracker
 
 COLORS = {"helmet": (60, 200, 60), "head": (40, 40, 230)}
 
@@ -73,6 +78,8 @@ def main():
     ap.add_argument("--helmet-conf", type=float, default=0.25)
     ap.add_argument("--min-frames", type=int, default=5)
     ap.add_argument("--cooldown", type=float, default=10.0)
+    ap.add_argument("--dedupe", choices=["track", "time"], default="track")
+    ap.add_argument("--realert", type=float, default=60.0, help="같은 사람이 계속 있을 때 다시 알리는 간격(초)")
     ap.add_argument("--out", default="stream/out")
     ap.add_argument("--show", action="store_true", help="화면에 결과 표시 (q로 종료)")
     ap.add_argument("--save-video", default=None, help="결과 영상 저장 경로 (.mp4)")
@@ -92,6 +99,8 @@ def main():
     lat, infer_ms = [], []
     last_seq, processed, dropped = 0, 0, 0
     streak, last_event, n_events = 0, 0.0, 0
+    last_time_rule, n_time_rule = 0.0, 0
+    tracker = HeadTracker(min_hits=a.min_frames, realert=a.realert)
     t0 = time.time()
 
     while src.alive or src.get()[2] != last_seq:
@@ -117,20 +126,26 @@ def main():
         processed += 1
 
         streak = streak + 1 if heads else 0
-        fired = False
-        if streak >= a.min_frames and now - last_event >= a.cooldown:
+        time_fire = streak >= a.min_frames and now - last_time_rule >= a.cooldown
+        if time_fire:
+            last_time_rule, n_time_rule = now, n_time_rule + 1
+        fired_tracks = tracker.update([d[1] for d in heads], now, [d[2] for d in heads])
+        fire = bool(fired_tracks) if a.dedupe == "track" else time_fire
+        if fire:
             n_events += 1
-            last_event, fired = now, True
+            last_event = now
             img = f"event_{n_events:04d}.jpg"
             cv2.imwrite(str(out / img), frame)
             events_f.write(json.dumps({
                 "id": n_events, "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
                 "frame_seq": seq, "no_helmet": len(heads), "image": img,
+                "track_ids": [t.id for t in fired_tracks] if a.dedupe == "track" else None,
                 "latency_ms": round(latency, 1),
                 "detections": [{"cls": n, "box": b, "conf": s} for n, b, s in dets],
             }, ensure_ascii=False) + "\n")
             events_f.flush()
-            print(f"[EVENT {n_events}] 미착용 {len(heads)}명 · 지연 {latency:.0f} ms · {img}")
+            who = f" · 트랙 {[t.id for t in fired_tracks]}" if a.dedupe == "track" else ""
+            print(f"[EVENT {n_events}] 미착용 {len(heads)}명{who} · 지연 {latency:.0f} ms · {img}")
 
         if a.show or a.save_video:
             k = min(1.0, 1280 / frame.shape[1])  # 4K 원본에서도 선·글자가 보이도록 축소해 그린다
@@ -167,6 +182,8 @@ def main():
     summary = {
         "source": a.source, "weights": Path(a.weights).name, "device": a.device or "auto",
         "head_conf": a.head_conf, "min_frames": a.min_frames, "cooldown_s": a.cooldown,
+        "dedupe": a.dedupe, "realert_s": a.realert,
+        "events_if_time_rule": n_time_rule, "head_tracks_seen": tracker.next_id - 1,
         "seconds": round(elapsed, 1), "processed_frames": processed, "dropped_frames": dropped,
         "processed_fps": round(processed / elapsed, 1) if elapsed else None,
         "latency_ms_p50": pct(lat, 0.5), "latency_ms_p95": pct(lat, 0.95),
