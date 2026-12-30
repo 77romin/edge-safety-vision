@@ -4,7 +4,7 @@
 
 엣지에서 돌아가는 경량 CV 모델이 모든 프레임을 빠르게 검사하고, 이벤트가 생긴 프레임만 VLM이 "어디서, 왜 위험한지" 해석해 위험도를 나눈다. 목표는 관제자 한 명이 더 많은 카메라를 보면서도 진짜 위험은 놓치지 않게 하는 것이다.
 
-> 진행 중 (2026-12-29 ~ 2027-01-10). 결과 수치는 측정 후 채운다.
+> 진행 중 (2026-12-29 ~). 탐지·최적화·실시간 파이프라인까지 측정 완료, VLM 단계 진행 예정.
 
 ## 왜 만드는가
 
@@ -41,16 +41,25 @@ VLM은 해석만 맡는다. 조치는 모델이 직접 내리지 않고, 검증 
 2. **헛알람을 줄인다:** CV 단독 대비 CV+VLM 오탐 감소율
 3. **현장에서 돈다:** 실시간 처리 FPS, 이벤트 발생부터 알림까지의 지연
 
-## 데모 (작성 예정)
+## 데모
 
-| 자료 | 파일 | 만드는 날 | 생성 방법 |
-|---|---|---|---|
-| 현장 영상 탐지 GIF (잘 된 장면 + 놓친 장면) | `docs/assets/demo_*.gif` | Day 1~2 | `tools/demo_gif.py` |
-| 학습 곡선, PR 곡선, Confusion matrix | `docs/assets/train_*.png` | Day 1~2 | ultralytics 학습 산출물 |
-| 포맷별 지연·정확도 비교 | `docs/assets/benchmark.png` | Day 3 | `tools/plot_results.py benchmark` |
-| 실시간 RTSP 파이프라인 동작 GIF | `docs/assets/stream.gif` | Day 4 | 화면 녹화 |
-| CV 단독 vs CV+VLM 헛알람 비교 | `docs/assets/cv_vs_vlm.png` | Day 5 | `tools/plot_results.py vlm` |
-| VLM 판단 예시 (프레임 + JSON 출력) | `docs/assets/vlm_*.png` | Day 5 | 수동 캡처 |
+### 실시간 탐지 (RTSP 스트림 → ONNX Runtime, Mac mini CPU)
+
+![stream demo](docs/assets/stream_site1.gif)
+
+1080p RTSP 스트림을 받아 GPU 없이 27 FPS로 처리한다. 초록은 안전모 착용, 빨강은 미착용. 미착용이 5프레임 연속 보이면 이벤트를 만들고 그 프레임을 저장한다(상단 바가 빨갛게 바뀌는 순간).
+
+| 처리 속도 | 수신 후 처리 지연 p50 / p95 | 버린 프레임 |
+|---|---|---|
+| 27.2 FPS (입력 30 FPS) | 17.1 / 32.1 ms | 약 10% (밀린 프레임은 쌓지 않고 버림) |
+
+지연은 프레임을 받은 시점부터 판정까지다. 카메라 인코딩·네트워크·디코딩 버퍼 시간은 포함하지 않는다.
+
+### 한계가 드러난 장면
+
+![hat confusion](docs/assets/demo_site1.gif)
+
+같은 영상, 다른 조건(4K 원본, PyTorch). 왼쪽에 앉은 사람은 안전모가 아니라 야구모자를 썼는데 **착용(초록)** 으로 판정됐다. 위 스트림에서는 같은 사람이 미착용(빨강)으로 잡혔다. 모자와 안전모의 판정이 조건에 따라 흔들린다는 뜻이고, 착용으로 판정되면 알람 자체가 울리지 않는다. 이 문제는 임계값으로 해결되지 않아([아래 표](#미착용head-임계값-놓침과-헛알람의-교환)) VLM 재확인 단계를 두는 근거가 된다.
 
 ## 결과 (진행 중)
 
@@ -62,6 +71,14 @@ VLM은 해석만 맡는다. 조치는 모델이 직접 내리지 않고, 검증 
 | head (미착용) | 0.917 | 0.833 | 0.895 | 0.606 |
 
 ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표를 본다.
+
+<details>
+<summary>학습 곡선과 혼동 행렬</summary>
+
+![train curves](docs/assets/train_curves.svg)
+![confusion matrix](docs/assets/train_confusion.svg)
+
+</details>
 
 ### 미착용(head) 임계값: 놓침과 헛알람의 교환
 
