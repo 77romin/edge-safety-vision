@@ -1,0 +1,20 @@
+{
+  "source": "rtsp://localhost:8554/cam1",
+  "weights": "best.onnx",
+  "device": "auto",
+  "head_conf": 0.1,
+  "min_frames": 5,
+  "cooldown_s": 10.0,
+  "dedupe": "track",
+  "realert_s": 60.0,
+  "events_if_time_rule": 6,
+  "head_tracks_seen": 1,
+  "seconds": 60.0,
+  "processed_frames": 1696,
+  "dropped_frames": 109,
+  "processed_fps": 28.3,
+  "latency_ms_p50": 18.9,
+  "latency_ms_p95": 36.7,
+  "infer_ms_p50": 17.3,
+  "events": 1
+}
