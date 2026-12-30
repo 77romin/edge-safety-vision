@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--device", default=None)
     ap.add_argument("--gif-width", type=int, default=640)
     ap.add_argument("--gif-fps", type=int, default=12)
+    ap.add_argument("--draw-width", type=int, default=1280, help="이 폭으로 줄인 뒤 박스를 그린다 (4K 원본에서 선이 안 보이는 문제 방지)")
     a = ap.parse_args()
 
     out = Path(a.out)
@@ -40,7 +41,9 @@ def main():
     cap.set(cv2.CAP_PROP_POS_MSEC, a.start * 1000)
     mp4 = out.with_suffix(".mp4")
     tmp = out.with_name(out.name + "_raw.mp4")
-    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    k = min(1.0, a.draw_width / w)  # 추론은 원본으로, 그리기는 축소본에
+    ow, oh = int(w * k) // 2 * 2, int(h * k) // 2 * 2
+    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), fps, (ow, oh))
 
     n_max, n = int(a.seconds * fps), 0
     while n < n_max:
@@ -48,12 +51,13 @@ def main():
         if not ok:
             break
         r = model.predict(frame, conf=a.conf, device=a.device, verbose=False)[0]
+        frame = cv2.resize(frame, (ow, oh)) if k < 1 else frame
         heads = 0
         for c, b, s in zip(r.boxes.cls.tolist(), r.boxes.xyxy.tolist(), r.boxes.conf.tolist()):
             name = model.names[int(c)]
             col = COLORS.get(name, (200, 200, 200))
             heads += name == "head"
-            x1, y1, x2, y2 = map(int, b)
+            x1, y1, x2, y2 = (int(v * k) for v in b)
             cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2)
             cv2.putText(frame, f"{name} {s:.2f}", (x1, max(14, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
         label = f"infer {r.speed['inference']:.1f} ms | no-helmet {heads}"

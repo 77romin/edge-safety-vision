@@ -133,9 +133,10 @@ def main():
             print(f"[EVENT {n_events}] 미착용 {len(heads)}명 · 지연 {latency:.0f} ms · {img}")
 
         if a.show or a.save_video:
-            vis = frame.copy()
+            k = min(1.0, 1280 / frame.shape[1])  # 4K 원본에서도 선·글자가 보이도록 축소해 그린다
+            vis = cv2.resize(frame, None, fx=k, fy=k) if k < 1 else frame.copy()
             for name, b, s in dets:
-                x1, y1, x2, y2 = map(int, b)
+                x1, y1, x2, y2 = (int(v * k) for v in b)
                 col = COLORS.get(name, (200, 200, 200))
                 cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
                 cv2.putText(vis, f"{name} {s:.2f}", (x1, max(14, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
