@@ -74,7 +74,23 @@ ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표
 
 임계값을 낮춰 놓침을 줄이고, 늘어난 헛알람은 VLM 단계에서 거른다. 단, 미착용을 착용으로 오인하는 16~19건은 임계값과 무관해 별도 대책이 필요하다 ([실험 기록](docs/experiments.md)).
 
-### 엣지 추론 속도 (Mac mini, Apple M6)
+### 추론 최적화: PyTorch → ONNX → TensorRT (Tesla T4)
+
+![benchmark t4](docs/assets/benchmark_t4.png)
+
+| Format | mAP50 | Latency p50 (ms) | 추론만 (ms) | FPS |
+|---|---|---|---|---|
+| PyTorch FP32 | 0.923 | 10.6 | 8.0 | 91 |
+| ONNX Runtime (GPU) | 0.922 | 6.6 | 4.1 | 150 |
+| TensorRT FP32 | 0.922 | 5.7 | 3.2 | 170 |
+| **TensorRT FP16 (채택)** | 0.922 | **4.0** | **1.6** | **236** |
+| TensorRT INT8 | 0.919 | 4.3 | 1.8 | 224 |
+
+- TensorRT FP16으로 추론 5.0배, 전체 지연 2.6배 단축. mAP50 손실 0.002
+- INT8은 이 모델에서 FP16보다 빠르지 않고 정확도만 조금 내려가 채택하지 않았다
+- 추론이 1.6 ms까지 줄자 전·후처리(약 2.1 ms)가 전체의 절반을 넘는다. 다음 병목은 모델 밖에 있다
+
+### GPU 없는 엣지 (Mac mini, Apple M6)
 
 ![benchmark mac](docs/assets/benchmark_mac.png)
 
@@ -82,9 +98,9 @@ ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표
 |---|---|---|---|
 | PyTorch (MPS) | 0.923 | 7.6 | 133 |
 | PyTorch (CPU) | 0.923 | 21.7 | 46 |
-| ONNX Runtime (CPU) | 0.922 | 16.1 | 61 |
-| TensorRT FP16 (T4) | | | |
-| TensorRT INT8 (T4) | | | |
+| **ONNX Runtime (CPU)** | 0.922 | 16.1 | 61 |
+
+CPU만으로 61 FPS. 카메라 1대(15~30 FPS)는 GPU 없이도 실시간 처리된다.
 
 ## 폴더
 
