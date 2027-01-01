@@ -1,0 +1,82 @@
+[
+  {
+    "video": "17171017_1920_1080_60fps.mp4",
+    "weights": "weights/best.pt",
+    "frames": 16,
+    "helmet": 16,
+    "head": 0,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "5043690-uhd_3840_2160_30fps.mp4",
+    "weights": "weights/best.pt",
+    "frames": 22,
+    "helmet": 15,
+    "head": 10,
+    "helmet_frame_ratio": 0.682
+  },
+  {
+    "video": "site1.mp4",
+    "weights": "weights/best.pt",
+    "frames": 16,
+    "helmet": 93,
+    "head": 15,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "site2.mp4",
+    "weights": "weights/best.pt",
+    "frames": 34,
+    "helmet": 51,
+    "head": 19,
+    "helmet_frame_ratio": 0.912
+  },
+  {
+    "video": "site3.mp4",
+    "weights": "weights/best.pt",
+    "frames": 11,
+    "helmet": 18,
+    "head": 0,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "17171017_1920_1080_60fps.mp4",
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "frames": 16,
+    "helmet": 16,
+    "head": 0,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "5043690-uhd_3840_2160_30fps.mp4",
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "frames": 22,
+    "helmet": 0,
+    "head": 22,
+    "helmet_frame_ratio": 0.0
+  },
+  {
+    "video": "site1.mp4",
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "frames": 16,
+    "helmet": 72,
+    "head": 16,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "site2.mp4",
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "frames": 34,
+    "helmet": 63,
+    "head": 19,
+    "helmet_frame_ratio": 1.0
+  },
+  {
+    "video": "site3.mp4",
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "frames": 11,
+    "helmet": 19,
+    "head": 0,
+    "helmet_frame_ratio": 1.0
+  }
+]
