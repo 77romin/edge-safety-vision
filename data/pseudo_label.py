@@ -46,13 +46,16 @@ def merge_boxes(dets, thr=0.5, strong=0.5):
     1) helmet·head가 같은 머리에 겹쳐 나오면 conf 높은 쪽 하나만 남긴다
     2) 프레임에서 conf가 가장 높은 박스는 항상 남기고, 나머지는 conf >= strong일 때만 남긴다
        (바퀴의 빛 반사, 기계 버튼 같은 낮은 conf 오탐을 머리로 라벨링하지 않기 위해)
-    3) 이미 남긴 박스 안에 70% 이상 들어가는 박스는 버린다 (얼굴 안의 귀 같은 부분 탐지)
+    3) 한 박스가 다른 박스 안에 70% 이상 들어가면 큰 쪽만 남긴다 (얼굴 안의 귀 같은 부분 탐지 제거)
     """
     keep = []
     for i, d in enumerate(sorted(dets, key=lambda x: -x[2])):
-        if i > 0 and d[2] < strong:
+        if any(iou(d[1], k[1]) >= thr or contained(d[1], k[1]) >= 0.7 for k in keep):
             continue
-        if any(iou(d[1], k[1]) >= thr or contained(d[1], k[1]) >= 0.7 or contained(k[1], d[1]) >= 0.7 for k in keep):
+        inner = [k for k in keep if contained(k[1], d[1]) >= 0.7]
+        if inner:  # 더 큰 박스가 작은 박스를 감싸면 큰 쪽(머리 전체)을 남긴다
+            keep = [k for k in keep if k not in inner]
+        elif i > 0 and d[2] < strong:
             continue
         keep.append(d)
     return keep
