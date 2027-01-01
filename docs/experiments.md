@@ -110,7 +110,7 @@
 ## E05 · TensorRT (Day 3, Colab T4, notebooks/day3_tensorrt.ipynb)
 
 - 환경: Colab Tesla T4, imgsz 640, batch 1, 워밍업 30회 후 300회 측정, 테스트셋 500장
-- 버전: torch / CUDA / TensorRT / onnxruntime = (노트북 버전 출력 셀 값으로 채울 것)
+- 버전: torch / CUDA / TensorRT / onnxruntime 은 **기록하지 못했다** (당시 노트북 출력을 남기지 않음). 재현하려면 노트북 첫 셀이 버전을 출력한다
 
 | Format | mAP50 | mAP50-95 | p50 / p95 (ms) | pre / infer / post (ms) | FPS | Size (MB) |
 |---|---|---|---|---|---|---|
@@ -171,6 +171,7 @@
   - head 케이스 660 (정답 head 523 / helmet 15 / background 122)
   - helmet 재확인 케이스 948 = conf 0.80 미만 (정답 helmet 751 / **head 20** / background 177)
 - **결론: 이 조건에서 VLM은 CV를 개선하지 못했다.**
+- 원본 결과: `docs/vlm/v1_json_enum/`, `docs/vlm/v2_yesno/`, `docs/vlm/prompt_ab.json` (아래 표의 수치는 이 파일들과 대조해 확인했다)
 
 ### 1차: JSON 선택지 프롬프트 → 실패 (프롬프트 형식 문제)
 
@@ -285,6 +286,7 @@
 - 회색 모자와 site2는 그대로다. 테스트셋의 착용 오인도 16 → 17로 변화가 없다
 - site1에서 helmet 판정이 93 → 72로 줄었다. 비교 프레임에서는 멀리 있는 작은 안전모 2개가 v3에서 잡히지 않았다 (한 프레임 확인. 전체 원인은 미확인)
 - 전원 안전모 영상(site3)의 판정은 유지됐다
+- 전후 비교 화면 (왼쪽 v2, 오른쪽 v3): [회색 모자](assets/v3_gray_cap_before_after.jpg), [site1](assets/v3_site1_before_after.jpg), [site2](assets/v3_site2_before_after.jpg)
 - 원인(가설): 영상 6개에서 뽑은 139장은 사실상 모자 7~8종의 반복이다. 모델이 '모자는 안전모가 아니다'를 배운 게 아니라 그 모자들을 외웠다
 - 한계: 학습 1회, 비교 영상 5개. 위 차이 중 작은 것은 우연일 수 있다
 
@@ -395,7 +397,7 @@
 - 한계: 4스레드의 프레임당 처리 시간이 프레임 간격(33.3 ms)과 거의 같아 여유가 없다. 6스레드는 CPU 5%를 더 써서 지연 2.8 ms를 줄인다. 설정마다 30초 1회 측정이라 6과 8의 차이 정도는 우연일 수 있다
 - 선택한 설정으로 띄운 상태의 자원: detector 326%·256 MiB, inference 127 MiB(대기), api 49 MiB, camera 4%·64 MiB, broker 11 MiB
 
-![container threads](assets/container_threads.png)
+![container threads](assets/chart_threads.png)
 
 ### 하지 않은 것
 

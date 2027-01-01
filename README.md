@@ -1,284 +1,245 @@
-# edge-safety-vision
+<div align="center">
+
+<h1>edge-safety-vision</h1>
+
+산업현장 CCTV에서 안전모 미착용을 실시간으로 찾아 관제자에게 알리는 엣지 비전 파이프라인
 
 [![test](https://github.com/77romin/edge-safety-vision/actions/workflows/test.yml/badge.svg)](https://github.com/77romin/edge-safety-vision/actions/workflows/test.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
+![YOLO11](https://img.shields.io/badge/Ultralytics-YOLO11n-111F68?style=flat-square)
+![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
+![TensorRT](https://img.shields.io/badge/TensorRT-76B900?style=flat-square&logo=nvidia&logoColor=white)
+![vLLM](https://img.shields.io/badge/vLLM-Qwen2.5--VL-30A2FF?style=flat-square)
+![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?style=flat-square&logo=opencv&logoColor=white)
+![gRPC](https://img.shields.io/badge/gRPC-Protobuf-244C5A?style=flat-square)
+![MQTT](https://img.shields.io/badge/MQTT-Mosquitto-660066?style=flat-square&logo=mqtt&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-산업현장 CCTV의 위험 신호를 실시간으로 걸러내고, 그중 **진짜 위험한 상황만 맥락과 함께** 관리자에게 알리는 시스템.
+[English](docs/README.en.md) | **한국어**
 
-엣지에서 돌아가는 경량 CV 모델이 모든 프레임을 빠르게 검사하고, 이벤트가 생긴 프레임만 VLM이 "어디서, 왜 위험한지" 해석해 위험도를 나눈다. 목표는 관제자 한 명이 더 많은 카메라를 보면서도 진짜 위험은 놓치지 않게 하는 것이다.
+</div>
 
-> 진행 중 (2026-12-29 ~). 탐지·최적화·실시간 파이프라인 측정과 [docker compose로 전체 기동](#전체-시스템을-한-번에-docker-compose)까지 완료. 가장 큰 미해결 문제는 [일반 모자를 안전모로 판정하는 것](#알려진-한계-일반-모자를-안전모로-판정한다)이다. VLM 재판정과 추가 학습을 시도했고 둘 다 해결하지 못했다.
+카메라 영상을 엣지 장치에서 바로 분석해 안전모를 쓰지 않은 사람을 찾고, 같은 사람에게는 한 번만 알린다. 모델 학습, 추론 최적화, 실시간 파이프라인, 컨테이너 배포까지 만들고 단계마다 숫자로 확인했다. 해결하지 못한 문제와 효과가 없었던 시도도 그대로 적었다.
 
-## 왜 만드는가
+<p align="center">
+  <img src="docs/assets/hero.gif" width="860" alt="실시간 탐지 화면. 안전모를 쓴 작업자는 초록 상자, 모자만 쓴 작업자는 빨간 상자로 표시되고 화면 위 막대가 빨갛게 바뀌며 알림이 울린다">
+</p>
+
+1080p 영상을 GPU 없는 Mac mini에서 28 FPS로 처리하는 실제 화면이다. 초록은 안전모 착용, 빨강은 미착용이다. 왼쪽의 모자 쓴 작업자를 미착용으로 잡아 알림이 울린다. 이 사람의 판정이 프레임에 따라 착용으로 바뀌기도 하는데, [아직 풀지 못한 문제](#알려진-한계)다.
+
+## 핵심
+
+- **GPU 없이 실시간.** Mac mini CPU에서 1080p RTSP를 28 FPS로 처리한다. 프레임을 받은 뒤 판정까지 19 ms.
+- **추론 2.6배 단축, 정확도 유지.** Tesla T4에서 PyTorch 10.6 ms → TensorRT FP16 4.0 ms. mAP50은 0.923 → 0.922.
+- **놓침을 줄이는 임계값.** 미착용 전용 임계값을 따로 두어 놓친 미착용을 67 → 56건으로 줄였다. 대가로 헛알람이 91 → 138건 늘었다.
+- **같은 사람에게는 한 번만.** 사람을 프레임 사이에서 추적해 60초 동안 6번 울리던 알림을 1번으로 줄였다.
+- **한 줄로 전체 기동.** `docker compose up` 으로 컨테이너 5개가 뜨고 자동 검사 11개를 통과한다. 컨테이너의 추론 설정을 조정해 19 → 30 FPS, CPU 사용은 4분의 1.
+- **풀지 못한 문제.** 야구모자와 비니를 안전모로 판정한다(180개 중 157개). VLM 재확인과 추가 학습을 시도했고 둘 다 해결하지 못했다.
+
+## 만든 이유
 
 - **현장 사고는 줄지 않고 있다.** 2025년 재해조사 대상 사고사망자는 605명으로 전년보다 늘었고, 그중 건설업이 286명으로 절반에 가깝다. 사망 원인 1위는 추락이다. (고용노동부, 2026-03 발표)
 - **CCTV는 있어도 사람이 다 보지 못한다.** 관제 인력 1인당 적정 모니터링 수는 50대로 제시되지만, 실제로는 한 명이 수백 대를 맡는 사례가 있다. (스마트시티 우수기술 자료)
 - **단일 규칙 알람은 신뢰를 잃는다 (가설).** "안전모 없음"만으로 경보를 울리면 휴게 구역의 미착용자도 똑같이 알람이 된다. 헛알람이 쌓이면 관제자는 알람에 무뎌지고 진짜 위험을 놓친다.
 
-그래서 이 프로젝트의 질문은 "탐지를 더 잘하는 것"이 아니라 **"어떤 알람이 진짜 위험한지 구분하는 것"**이다.
+그래서 이 프로젝트의 질문은 "탐지를 더 잘하는 것"이 아니라 **"관제자가 믿고 볼 수 있는 알람을 만드는 것"** 이다. 처음에 세운 성공 기준 세 가지와 지금까지의 결과는 이렇다.
 
-| 같은 "미착용" 탐지 | 맥락 | 위험도 |
-|---|---|---|
-| 개구부·비계 근처 | 추락 위험 | 긴급 |
-| 중장비 작업 반경 | 충돌 위험 | 경고 |
-| 휴게 구역 | 위험 없음 | 무시 |
-
-## 구조: 인지 → 해석 → 결정 → 조치
-
-```
-RTSP 카메라 ─▶ [인지] 경량 CV (YOLO, TensorRT) ─ 모든 프레임
-                    │ 이벤트 프레임만
-                    ▼
-              [해석] VLM (Qwen2.5-VL, vLLM) ─ 장소·작업·위험 이유를 JSON으로
-                    ▼
-              [결정] 위험도 규칙 (긴급 / 경고 / 무시)
-                    ▼
-              [조치] MQTT 알림 → 관제 화면, 경광등, 설비 정지 신호
-```
-
-VLM은 해석만 맡는다. 조치는 모델이 직접 내리지 않고, 검증 가능한 규칙이 결정한다.
-
-**현재 검증 상태:** 인지·결정·조치(MQTT 알림 → 관제 화면)는 동작과 수치를 확인했다. 경광등·설비 신호 연동은 만들지 않았다(같은 MQTT 토픽을 구독하면 되는 자리). 해석(VLM)은 "CV 판정을 다시 확인하는 용도"로는 효과가 없음을 확인했고, "장소·작업 맥락 설명" 용도는 아직 검증하지 않았다.
-
-## 성공 기준
-
-1. **놓치지 않는다:** 미착용(`head`) 클래스 recall → 테스트셋 0.90 (head conf 0.10). 단, 모자를 쓴 미착용자는 놓친다
-2. **헛알람을 줄인다:** CV 단독 대비 CV+VLM 오탐 감소율 → **미달.** VLM 필터는 헛알람보다 맞는 알람을 더 많이 지웠다. 같은 사람 반복 알람은 추적으로 6건 → 1건
-3. **현장에서 돈다:** 실시간 처리 FPS, 이벤트 발생부터 알림까지의 지연 → GPU 없는 Mac mini에서 1080p 27~28 FPS, 수신→판정 17~19 ms. 컨테이너로 띄우면 29.6 FPS, 33 ms. 실제 엣지 장치(Jetson 등)에서는 재지 못했다
-
-## 데모
-
-### 실시간 탐지 (RTSP 스트림 → ONNX Runtime, Mac mini CPU)
-
-![stream demo](docs/assets/stream_site1.gif)
-
-1080p RTSP 스트림을 받아 GPU 없이 27~28 FPS로 처리한다. 초록은 안전모 착용, 빨강은 미착용. 미착용이 5프레임 연속 보이면 이벤트를 만들고 그 프레임을 저장한다(상단 바가 빨갛게 바뀌는 순간).
-
-| 처리 속도 | 수신 후 처리 지연 p50 / p95 | 버린 프레임 |
-|---|---|---|
-| 27.2 FPS (입력 30 FPS) | 17.1 / 32.1 ms | 약 10% (밀린 프레임은 쌓지 않고 버림) |
-
-지연은 프레임을 받은 시점부터 판정까지다. 카메라 인코딩·네트워크·디코딩 버퍼 시간은 포함하지 않는다.
-
-**같은 사람에게 알람을 반복하지 않는다.** 미착용자를 프레임 사이에서 추적해 사람당 한 번만 알린다.
-
-| 60초 동안 미착용자 1명이 계속 화면에 있을 때 | 알람 수 |
+| 성공 기준 | 지금까지 |
 |---|---|
-| 시간 규칙 (10초마다 다시 알림) | 6 |
-| **추적 규칙 (사람당 1번)** | **1** |
+| 놓치지 않는다 | 테스트셋의 미착용 580명 중 524명을 잡는다(recall 0.90). 단, 모자를 쓴 미착용자는 놓친다 |
+| 헛알람을 줄인다 | 같은 사람 반복 알림은 6 → 1건. VLM으로 헛알람을 거르는 것은 실패했다 |
+| 현장에서 돈다 | GPU 없이 1080p 28 FPS, 판정 지연 19 ms. 실제 엣지 장치(Jetson 등)에서는 재지 못했다 |
 
-전원이 안전모를 쓴 영상에서는 30초 동안 알람 0건. 영상 3개로 한 동작 확인이며, 추적은 고정 카메라·느린 이동을 가정한 단순 IoU 방식이다 ([실험 기록 E06](docs/experiments.md)).
+처음 구상에는 VLM이 장소와 작업 맥락을 읽어 위험도를 나누는 단계(개구부 근처는 긴급, 휴게 구역은 무시)가 있었다. VLM은 "탐지를 다시 확인하는 용도"로는 효과가 없었고, 맥락을 읽는 용도는 아직 검증하지 못했다. 지금 저장소에 있는 것은 그 앞단이다.
 
-### 전체 시스템을 한 번에 (docker compose)
+## 아키텍처
 
-![dashboard](docs/assets/dashboard.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.png">
+  <img src="docs/assets/architecture.png" alt="아키텍처: CCTV 카메라가 RTSP로 보낸 영상을 엣지 장치의 탐지기 컨테이너가 OpenCV로 받아 ONNX Runtime의 YOLO11n으로 추론하고, 추적과 알림 규칙을 거친 이벤트를 MQTT와 Protobuf로 Mosquitto 브로커에 보낸다. FastAPI 서버가 받아 SQLite에 저장하고 관제자의 브라우저에 보여 준다. 모델은 Ultralytics YOLO로 학습해 ONNX로 내보냈고 TensorRT FP16은 T4에서 측정했다" width="100%">
+</picture>
 
-```bash
-docker compose up -d --build     # 관제 화면: http://localhost:8000
-```
+파란 실선은 프레임이 알림이 되어 관제자에게 가는 길, 회색 실선은 서버 내부 호출, 점선은 오프라인 작업(학습, 내보내기, 측정)이다.
 
-```
-camera ──RTSP──▶ detector ──MQTT(Protobuf)──▶ broker ──▶ api ──▶ 관제 화면 · REST
-(가짜 CCTV)      (엣지 장치 역할)                           └─gRPC──▶ inference
-```
+- **엣지 장치**에는 탐지기 하나만 둔다. 추론을 같은 프로세스에서 해서 지연을 줄였고, 런타임 이미지에 PyTorch를 넣지 않았다(ONNX Runtime만 사용, 614MB).
+- **서버**는 MQTT로 이벤트를 받아 저장하고 보여 준다. 엣지와 서버 사이 메시지 형식은 `proto/esv.proto` 하나로 정했다.
+- **gRPC 추론 서버**는 연산 자원이 없는 클라이언트용이다. 실시간 경로에 넣지 않은 이유는 [아래 측정](#추론을-서버로-떼어-내면)에 있다.
 
-샘플 영상 하나(`samples/site1.mp4`)만 두면 컨테이너 5개가 뜬다. 탐지기가 미착용을 판정하면 그 순간의 화면을 담은 이벤트를 MQTT로 보내고, 서버가 받아 저장해 관제 화면에 띄운다. 런타임 이미지에는 PyTorch가 없다 (ONNX Runtime만 사용, 614MB).
+## 어떻게 인식하는가
 
-띄운 상태에서 설계가 약속한 동작을 자동으로 검사한다 (`tools/smoke_test.py`, 11개 통과).
+### 1. 프레임 한 장이 알림이 되기까지
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/design_pipeline-dark.png">
+  <img src="docs/assets/design_pipeline.png" alt="다섯 단계: 받기(RTSP, 가장 최근 프레임만), 탐지(640x640으로 줄여 YOLO11n), 임계값(미착용 0.10 이상, 착용 0.25 이상), 추적(IoU 0.3 이상이면 같은 사람, 3초 안 보이면 잊음), 알림(5프레임에서 보이면 사람당 한 번)" width="100%">
+</picture>
+
+실제 프레임 하나가 단계마다 어떻게 바뀌는지 보면 다음과 같다 (`tools/readme_steps.py` 가 만든 그림).
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/assets/steps/1_frame.jpg" width="100%" alt="카메라에서 받은 프레임"><br><b>① 받은 프레임</b> · 1920×1080</td>
+    <td width="50%" align="center"><img src="docs/assets/steps/2_model_input.jpg" width="56%" alt="640x640 모델 입력"><br><b>② 모델 입력</b> · 비율을 유지해 640×640, 남는 곳은 회색</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/steps/3_model_output.jpg" width="100%" alt="모델이 낸 후보 상자 7개"><br><b>③ 모델이 낸 후보 7개</b> · 아직 판정 전</td>
+    <td align="center"><img src="docs/assets/steps/4_decision.jpg" width="100%" alt="임계값과 추적을 거친 최종 판정"><br><b>④ 판정</b> · 6개 통과, 미착용 1명 알림</td>
+  </tr>
+</table>
+
+③에서 오른쪽의 `helmet 0.11` 후보는 착용 임계값(0.25)에 못 미쳐 ④에서 빠진다. 왼쪽 사람은 `head`(미착용) 0.61로 남고, 다섯 번째로 보인 이 프레임에서 알림이 울린다. 미착용 임계값을 0.10으로 낮게 둔 이유는 놓치는 쪽이 헛알람보다 비싸기 때문이다.
+
+### 2. 언제 알리는가
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/design_lifecycle-dark.png">
+  <img src="docs/assets/design_lifecycle.png" alt="상태 변화: 새 미착용 상자는 후보가 되고, 다섯 번째 프레임에서 알림 상태가 되어 이벤트를 보낸다. 60초 뒤에도 있으면 다시 알리고, 3초 동안 안 보이면 만료된다" width="100%">
+</picture>
+
+한 프레임만 보고 알리면 순간적인 오탐에 울리고, 볼 때마다 알리면 같은 사람에게 계속 울린다. 그래서 사람마다 상태를 둔다. 다섯 프레임에서 보여야 알리고, 알린 뒤에는 60초 동안 다시 알리지 않는다. 추적은 고정 카메라와 느린 이동을 가정한 단순한 IoU 방식이다.
+
+### 3. 알림이 관제자에게 가는 길
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/design_delivery-dark.png">
+  <img src="docs/assets/design_delivery.png" alt="순서도: 탐지기가 이벤트를 QoS 1로 브로커에 발행하고 확인을 받는다. 브로커가 API 서버에 전달하면 서버는 event_id로 한 번만 저장하고 확인을 보낸다. 관제 화면은 2초마다 서버에 물어 알림과 화면 이미지를 받는다" width="100%">
+</picture>
+
+알림은 잃어버리면 안 되고 두 번 보여도 안 된다. MQTT QoS 1은 "적어도 한 번" 전달이라 중복이 생길 수 있어서, 서버가 `event_id` 로 한 번만 저장한다. 아래는 실제로 띄운 시스템의 관제 화면이다. 빈 화면에서 탐지기가 켜지고 첫 알림이 들어온다.
+
+<p align="center">
+  <img src="docs/assets/dashboard.gif" width="760" alt="관제 화면. 알림이 없던 화면에 첫 미착용 알림 카드가 화면 이미지와 함께 나타나고 카메라 상태가 온라인으로 바뀐다">
+</p>
+
+띄운 상태에서 이 설계가 약속한 동작을 자동으로 검사한다 (`tools/smoke_test.py`, 11개 통과).
 
 | 상황 | 결과 |
 |---|---|
-| 같은 이벤트가 두 번 전달됨 (MQTT QoS 1은 중복 가능) | 한 번만 저장 |
+| 같은 이벤트가 두 번 전달됨 | 한 번만 저장 |
 | 서버가 내려가 있는 동안 이벤트 발생 | 서버가 다시 뜬 뒤 그 이벤트를 받음 |
 | 탐지기가 강제 종료됨 | 0.1초 뒤 브로커가 오프라인 통보 (Last Will) |
 | 깨진 메시지 수신 | 무시하고 계속 동작 |
-| REST로 이미지 전송 | gRPC 추론 서버를 거쳐 탐지 결과 반환 |
 
-시연용 구성이다. 브로커에 인증·암호화가 없고, 카메라는 1대, 저장소는 SQLite 파일 하나다. 한 사람이 계속 화면에 있으면 60초마다 다시 알리므로 위 화면처럼 같은 사람의 알림이 쌓인다.
+## 무엇을 개선했나
 
-### 알려진 한계: 일반 모자를 안전모로 판정한다
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/chart_improvements-dark.png">
+  <img src="docs/assets/chart_improvements.png" alt="바꾸기 전과 후: 추론 시간 10.6에서 4.0 ms, 놓친 미착용 67에서 56건, 헛알람 91에서 138건(대가), 한 사람 알림 6에서 1건, 컨테이너 19.4에서 29.6 FPS, CPU 12.8에서 3.4코어" width="100%">
+</picture>
 
-![caps judged as helmets](docs/assets/cap_as_helmet.jpg)
+회색이 바꾸기 전, 파랑이 바꾼 뒤다. 세 번째 칸(헛알람)은 나빠진 쪽이다. 임계값을 낮춘 대가를 숨기지 않으려고 같이 넣었다.
 
-야구모자, 비니, 위생모를 0.84~0.87의 확신으로 **착용(초록)** 이라고 판정한다. 맨머리만 미착용(빨강)으로 잡는다. 안전모가 나오지 않는 작업 영상 6개에서 찾은 머리 180개 중 157개(87%)가 착용 판정이었다.
+### 추론 최적화: PyTorch → ONNX → TensorRT
 
-- 착용으로 판정되면 알람이 울리지 않는다. 즉 **모자를 쓴 미착용자를 놓친다**
-- 확신이 높아서 임계값으로는 걸러지지 않는다 ([아래 표](#미착용head-임계값-놓침과-헛알람의-교환)의 '착용 오인'이 임계값과 무관한 이유)
-- 테스트셋 지표(mAP50 0.92)로는 보이지 않았다. 테스트셋에도 모자 쓴 사람이 드물기 때문으로 보인다
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/chart_tensorrt-dark.png">
+  <img src="docs/assets/chart_tensorrt.png" alt="Tesla T4에서 프레임당 시간: PyTorch 10.64, ONNX Runtime 6.55, TensorRT FP32 5.70, FP16 4.04, INT8 4.32 ms. mAP50은 0.9232에서 0.9187 사이로 유지" width="100%">
+</picture>
 
-**시도한 것 두 가지, 모두 해결하지 못했다.**
+- TensorRT FP16으로 전체 2.6배, 모델 추론만 보면 5배 빨라졌다. mAP50 손실은 0.002다.
+- INT8은 이 모델에서 FP16보다 빠르지 않고 정확도만 조금 내려가 채택하지 않았다.
+- 추론이 1.6 ms까지 줄자 전처리와 후처리(2.4 ms)가 전체의 절반을 넘는다. 다음 병목은 모델 밖에 있다.
 
-| 시도 | 결과 |
-|---|---|
-| VLM에 "안전모인가"를 다시 묻기 | 오히려 나빠짐 ([실험](#vlm-재확인-실험-개선되지-않았다)) |
-| 모자 영상을 자동 라벨링해 추가 학습 | 학습에 없던 모자 영상 3개 중 1개만 고쳐짐. 채택하지 않음 |
+### 미착용 임계값: 놓침과 헛알람의 교환
 
-추가 학습은 사람이 "이 영상에는 안전모가 없다"만 확인하면 모델이 찾은 머리가 전부 미착용 정답이 되는 방식(영상 단위 약한 라벨)으로 했다. 방법은 동작했지만 영상 6개, 139장으로는 모자 종류가 너무 적어 일반화되지 않았다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/chart_threshold-dark.png">
+  <img src="docs/assets/chart_threshold.png" alt="미착용 임계값별 놓침과 헛알람: 0.05에서 49와 190, 0.10에서 56과 138, 0.25에서 67과 91, 0.50에서 96과 48" width="100%">
+</picture>
 
-| 학습에 없던 영상 | 착용 판정 수 (이전 → 추가 학습 후) |
-|---|---|
-| 검은 모자 | 15 → 0 |
-| 회색 모자 | 16 → 16 |
-| 모자 쓴 작업자 2명 (site2) | 51 → 63 |
-| 전원 안전모 (site3, 유지돼야 함) | 18 → 19 |
-
-![gray cap before and after](docs/assets/v3_gray_cap_before_after.jpg)
-
-회색 모자는 추가 학습 전(왼쪽)과 후(오른쪽) 모두 착용으로 판정된다. 전체 기록은 [E08](docs/experiments.md).
-
-## 결과 (진행 중)
-
-### 탐지 성능 (테스트셋 500장, YOLO11n)
-
-| 클래스 | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|
-| helmet | 0.943 | 0.893 | 0.950 | 0.641 |
-| head (미착용) | 0.917 | 0.833 | 0.895 | 0.606 |
-
-ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표를 본다.
-
-<details>
-<summary>학습 곡선과 혼동 행렬</summary>
-
-![train curves](docs/assets/train_curves.svg)
-![confusion matrix](docs/assets/train_confusion.svg)
-
-</details>
-
-### 미착용(head) 임계값: 놓침과 헛알람의 교환
-
-![head threshold](docs/assets/head_threshold.png)
-
-| head conf | Recall | 헛알람 | 놓침 |
-|---|---|---|---|
-| 0.25 (기본) | 0.884 | 91 | 67 |
-| **0.10 (채택)** | **0.903** | 138 | 56 |
-
-임계값을 낮춰 놓침을 줄였다. 늘어난 헛알람을 VLM으로 거르려던 계획은 아래 실험에서 효과가 없었다. 미착용을 착용으로 오인하는 16~19건은 임계값과 무관하며, [모자 문제](#알려진-한계-일반-모자를-안전모로-판정한다)와 같은 뿌리로 보인다 ([실험 기록](docs/experiments.md)).
-
-### VLM 재확인 실험: 개선되지 않았다
-
-CV가 올린 탐지 1,608건을 머리 크롭으로 잘라 VLM(Qwen2.5-VL-3B, vLLM, T4)에 "안전모를 썼는가"를 다시 물었다.
-
-| 방식 | 알람 | 맞음 | 헛알람 | 놓침 | Precision | Recall |
-|---|---|---|---|---|---|---|
-| **CV 단독** | 660 | 523 | 137 | 57 | 0.792 | **0.902** |
-| CV + VLM 필터 | 507 | 434 | 73 | 146 | 0.856 | 0.748 |
-| CV + VLM 필터 + 착용 재확인 | 711 | 438 | 270 | 142 | 0.619 | 0.755 |
-
-- VLM 필터는 헛알람 64건을 지우는 대가로 **맞는 알람 89건**을 지웠다
-- "착용" 판정을 재확인시키자 실제 미착용 20건 중 7건을 찾았지만, 진짜 안전모 197건을 미착용으로 뒤집었다
-- 머리가 큰 경우에만 VLM을 쓰는 조건부 방식도 계산했지만 이득이 나는 구간이 없었다
-- VLM 판정 정확도 0.82, 호출당 약 1초. CV의 착용/미착용 구분이 이미 더 정확하다
-
-**과정에서 찾은 것:** 첫 시도에서는 VLM이 99%를 "착용"이라고 답해 recall이 0.017까지 떨어졌다. 원인은 해상도가 아니라 프롬프트였다. 답 형식을 `"hard_hat" | "cap_or_hat" | ...`처럼 나열하자 작은 모델이 첫 선택지를 베꼈다. 같은 크롭에서 형식만 바꿔도 정확도가 0.49 → 0.78이 된다.
-
-| 프롬프트 형식 | 미착용 정답률 | 착용 정답률 |
-|---|---|---|
-| JSON 선택지 나열 | 0.00 | 0.98 |
-| 예/아니오 | 0.77 | 0.79 |
-| 한 단어 선택 | 0.87 | 0.63 |
-| 열린 질문 | 0.91 | 0.55 |
-
-**적용 범위:** 3B 모델 1종, 제로샷, 416px 저해상도 이미지의 크롭이라는 조건에서의 결과다. 더 큰 VLM이나 고해상도 CCTV 크롭은 시험하지 않았다. 전체 기록은 [E07](docs/experiments.md).
-
-### 추론 최적화: PyTorch → ONNX → TensorRT (Tesla T4)
-
-![benchmark t4](docs/assets/benchmark_t4.png)
-
-| Format | mAP50 | Latency p50 (ms) | 추론만 (ms) | FPS |
-|---|---|---|---|---|
-| PyTorch FP32 | 0.923 | 10.6 | 8.0 | 91 |
-| ONNX Runtime (GPU) | 0.922 | 6.6 | 4.1 | 150 |
-| TensorRT FP32 | 0.922 | 5.7 | 3.2 | 170 |
-| **TensorRT FP16 (채택)** | 0.922 | **4.0** | **1.6** | **236** |
-| TensorRT INT8 | 0.919 | 4.3 | 1.8 | 224 |
-
-- TensorRT FP16으로 추론 5.0배, 전체 지연 2.6배 단축. mAP50 손실 0.002
-- INT8은 이 모델에서 FP16보다 빠르지 않고 정확도만 조금 내려가 채택하지 않았다
-- 추론이 1.6 ms까지 줄자 전·후처리(약 2.1 ms)가 전체의 절반을 넘는다. 다음 병목은 모델 밖에 있다
-
-### GPU 없는 엣지 (Mac mini, Apple M6)
-
-![benchmark mac](docs/assets/benchmark_mac.png)
-
-| Format (device) | mAP50 | Latency p50 (ms) | FPS |
-|---|---|---|---|
-| PyTorch (MPS) | 0.923 | 7.6 | 133 |
-| PyTorch (CPU) | 0.923 | 21.7 | 46 |
-| **ONNX Runtime (CPU)** | 0.922 | 16.1 | 61 |
-
-CPU만으로 61 FPS. 카메라 1대(15~30 FPS)는 GPU 없이도 실시간 처리된다.
+테스트셋 500장(미착용 580명)에서 임계값을 바꿔 가며 셌다. 기본값 0.25 대신 0.10을 골랐다. 놓침이 11건 줄고 헛알람이 47건 는다. 늘어난 헛알람을 VLM으로 거르려던 계획은 [효과가 없었다](#효과가-없었던-시도).
 
 ### 컨테이너에서는 추론 스레드를 줄여야 빨랐다
 
-![container threads](docs/assets/container_threads.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/chart_threads-dark.png">
+  <img src="docs/assets/chart_threads.png" alt="컨테이너 파이프라인의 스레드 설정별 FPS, 지연, CPU: 기본값 12스레드는 19.4 FPS, 63.6 ms, 12.8코어. 4스레드는 29.6 FPS, 33.4 ms, 3.4코어" width="100%">
+</picture>
 
-처음 컨테이너로 띄웠을 때 탐지기는 CPU 10.6코어를 쓰고도 11.3 FPS였다 (직접 실행하면 28 FPS). 원인은 두 가지였다. 추론 엔진(ONNX Runtime)의 기본값은 코어 수만큼 스레드를 만들고, 스레드가 일이 없을 때도 CPU를 쥔 채 기다린다. 그리고 같은 VM에서 가짜 카메라가 4K 영상을 재인코딩하고 있었다. 카메라 부하를 없앤 뒤에도 기본값으로는 19.4 FPS에 그쳤다.
+- 처음 컨테이너로 띄우자 탐지기가 CPU를 10코어 넘게 쓰면서 11 FPS밖에 내지 못했다. 추론 엔진의 기본값이 코어 수만큼 스레드를 만들고, 일이 없을 때도 CPU를 쥔 채 기다리기 때문이었다. 같은 VM에서 가짜 카메라가 4K 영상을 재인코딩하던 부하를 없앤 뒤에도 기본값은 19 FPS에 그쳤다.
+- 스레드 1·2·4·6·8개를 각각 띄워 재고, 미리 정한 규칙(FPS가 최고치의 97% 이상인 것 중 CPU가 가장 낮은 것)으로 4개를 골랐다.
+- 같은 Mac에서 직접 실행하면 스레드 1개로도 17 ms인데 컨테이너(리눅스 VM) 안에서는 72 ms가 걸린다. 원인은 확인하지 못했다. 그래서 이 그래프는 Mac의 Docker에서 돌리는 시연에만 해당하고, 실제 엣지 장치의 성능을 말해 주지 않는다.
 
-| 탐지기 설정 (Docker에 12코어 할당, 입력 30 FPS) | 처리 FPS | 판정 지연 p50 | CPU 사용 |
-|---|---|---|---|
-| 기본값 (12스레드, 쉴 때도 CPU 점유) | 19.4 | 63.6 ms | 12.8코어 |
-| **4스레드, 쉴 때 CPU 양보** | **29.6** | **33.4 ms** | **3.4코어** |
+### 추론을 서버로 떼어 내면
 
-- 스레드 1·2·4·6·8개를 각각 띄워 재고, 미리 정한 규칙(FPS가 최고치의 97% 이상인 것 중 CPU가 가장 낮은 것)으로 골랐다
-- 4스레드의 프레임당 처리 시간이 프레임 간격(33 ms)과 거의 같아 여유가 없다
-- 같은 Mac에서 직접 실행하면 스레드 1개로도 17 ms인데, 컨테이너(리눅스 VM) 안에서는 72 ms가 걸린다. 원인은 확인하지 못했다. 이 표는 Mac의 Docker에서 돌리는 시연에만 해당하고, 실제 리눅스 엣지 장치의 성능을 말해 주지 않는다
-- 설정마다 30초씩 한 번 잰 값이다 ([E09](docs/experiments.md))
-
-### 추론을 서버로 떼어 내면 얼마를 더 내는가 (gRPC)
-
-| 방식 (1080p 200장, Mac mini, 같은 기계) | 프레임당 p50 | 전송량 | 같은 프로세스 결과와 일치 |
+| 방식 (1080p 200장, 같은 기계) | 프레임당 p50 | 전송량 | 같은 프로세스 결과와 일치 |
 |---|---|---|---|
 | 같은 프로세스에서 추론 | 15.2 ms | - | 기준 |
 | gRPC, 1080p 그대로 전송 | 23.8 ms | 649 KB | 98.3% |
 | gRPC, 가로 640으로 줄여 전송 | 17.3 ms | 99 KB | 93.8% |
 
-- 추가 비용의 대부분은 JPEG 압축(5.2 ms)과 해제(4.8 ms)다. 메시지 포장과 전송은 0.6 ms (같은 기계 기준. 실제 네트워크에서는 전송 시간이 더 붙는다)
-- 줄여서 보내면 빨라지지만 탐지 결과의 6%가 달라진다
-- 그래서 실시간 파이프라인은 같은 프로세스에서 추론하고, gRPC 서버는 연산 자원이 없는 클라이언트용으로 둔다
-- 이벤트 메시지는 Protobuf가 JSON보다 작다. 이미지 제외 342 대 884바이트, 이미지 포함 148 대 198 KB
+추가 비용의 대부분은 JPEG 압축과 해제다(약 10 ms). 메시지 포장과 전송은 0.6 ms였다. 줄여서 보내면 빨라지지만 탐지 결과의 6%가 달라진다. 그래서 실시간 경로는 같은 프로세스에서 추론한다.
 
-직접 짠 추론 코드(PyTorch 없음)는 ultralytics와 같은 박스를 낸다. 영상 3개 30프레임에서 100개 대 100개, 점수 차 최대 0.0005. 처음에는 3개가 달랐고, 겹친 박스를 지우는 기준이 라이브러리 기본값과 달랐던 것을 찾아 맞췄다 ([E09](docs/experiments.md)).
+표와 해석 전체는 [결과 상세](docs/results.md), 실험 과정과 조건은 [실험 기록 E01~E09](docs/experiments.md)에 있다.
 
-## 폴더
+## 효과가 없었던 시도
 
-```
-data/       데이터셋 변환·분할, 영상 단위 약한 라벨 생성
-train/      학습, 평가, FP/FN 추출
-optimize/   ONNX·TensorRT 변환과 벤치마크
-stream/     RTSP 수신 → 추론 → 이벤트
-vlm/        VLM 해석과 2차 검증
-proto/      gRPC API와 MQTT 이벤트 규격 (Protobuf)
-service/    ONNX Runtime 탐지기, gRPC 추론 서버, API·관제 화면
-docker/     MQTT 브로커·가짜 카메라 설정 (Dockerfile, docker-compose.yml은 최상위)
-tests/      단위 테스트 (실제 가중치 대신 가짜 ONNX 모델 사용)
-docs/       실험 기록, 평가 결과, README용 그림(docs/assets)
-tools/      데모 GIF, 비교 그래프 생성
-notebooks/  Colab 실행 노트북
-```
+| 시도 | 기대 | 결과 |
+|---|---|---|
+| VLM(Qwen2.5-VL-3B, vLLM)에 "안전모인가"를 다시 묻기 | 헛알람을 거른다 | 헛알람 64건을 지우는 대가로 맞는 알림 89건을 지웠다. recall 0.902 → 0.748 |
+| 모자 영상을 자동 라벨링해 추가 학습 | 모자를 안전모로 보지 않는다 | 학습에 없던 모자 영상 3개 중 1개만 고쳐졌다. 채택하지 않음 |
+| TensorRT INT8 | FP16보다 빠르다 | 4.3 ms 대 4.0 ms로 더 느렸고 mAP50만 0.003 내려갔다 |
 
-## 재현
+VLM 실험에서는 하나를 더 배웠다. 첫 시도에서 VLM이 99%를 "착용"이라고 답했는데, 원인은 모델이나 해상도가 아니라 프롬프트였다. 답 형식을 선택지로 나열하자 작은 모델이 첫 선택지를 베꼈고, 형식만 바꿔도 정확도가 0.49 → 0.78이 됐다 ([E07](docs/experiments.md)).
+
+## 알려진 한계
+
+<p align="center">
+  <img src="docs/assets/cap_as_helmet.jpg" width="860" alt="야구모자, 비니, 위생모를 쓴 사람이 초록 상자(착용)로 표시된 네 장면. 맨머리인 사람만 빨간 상자로 표시된다">
+</p>
+
+- **일반 모자를 안전모로 판정한다.** 안전모가 나오지 않는 작업 영상 6개에서 찾은 머리 180개 중 157개(87%)를 0.84~0.87의 확신으로 착용이라고 했다. 착용으로 판정되면 알림이 울리지 않으므로 모자를 쓴 미착용자를 놓친다.
+- 테스트셋 점수(mAP50 0.92)로는 보이지 않던 문제다. 테스트셋에도 모자 쓴 사람이 드물기 때문으로 보인다.
+- 컨테이너 성능 수치는 Mac의 Docker 기준이다. Jetson 같은 실제 엣지 장치에서는 재지 못했다.
+- 시연용 구성이다. 브로커에 인증과 암호화가 없고, 카메라는 1대, 저장소는 SQLite 파일 하나다.
+- Kubernetes, DeepStream, GStreamer는 다루지 않았다.
+
+## 실행
+
+샘플 영상 하나를 `samples/site1.mp4` 로 두고 실행한다. 학습 없이 저장소의 `weights/best.onnx` 를 쓴다.
 
 ```bash
-pip install -r requirements.txt
+docker compose up -d --build        # 관제 화면 http://localhost:8000
+docker compose down -v
+```
+
+동작 검사와 학습 재현:
+
+```bash
+pip install grpcio-tools "paho-mqtt>=2.0" && bash tools/gen_proto.sh
+python tools/smoke_test.py --video samples/site1.mp4          # 띄운 상태에서 검사 11개
+
+pip install -r requirements.txt                                 # 학습·평가
 python data/voc2yolo.py --src <kaggle-hardhat> --dst datasets/hardhat
 python train/train.py --data datasets/hardhat/hardhat.yaml
 python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml
 ```
 
-전체 시스템 (학습 없이 저장소의 `weights/best.onnx` 사용. 아무 작업 영상이나 `samples/site1.mp4` 로 둔다):
-
-```bash
-docker compose up -d --build                  # 관제 화면 http://localhost:8000
-pip install grpcio-tools "paho-mqtt>=2.0" && bash tools/gen_proto.sh
-python tools/smoke_test.py --video samples/site1.mp4    # 동작 검사 11개
-docker compose down -v
+```
+data/       데이터셋 변환·분할, 영상 단위 약한 라벨 생성
+train/      학습, 평가, 오류 추출
+optimize/   ONNX·TensorRT 변환과 벤치마크
+stream/     RTSP 수신 → 추론 → 추적 → 이벤트
+proto/      gRPC API와 MQTT 이벤트 규격 (Protobuf)
+service/    ONNX Runtime 탐지기, gRPC 추론 서버, API·관제 화면
+vlm/        VLM 재확인 실험
+docker/     MQTT 브로커·가짜 카메라 설정
+tests/      단위 테스트 (실제 가중치 대신 가짜 ONNX 모델 사용)
+tools/      측정, 검사, 그림 생성 스크립트
+docs/       결과 상세, 실험 기록, 다이어그램 원본
 ```
 
-## 다음 단계 (이번 범위 밖)
+## 문서
 
-- 모자 오인 해결: 이미지 단위 라벨이 있는 대규모 공개 데이터에서 '모자 있음 + 안전모 없음' 이미지를 골라 같은 약한 라벨 방식으로 학습 (모자 착용자 수백 명 규모)
-- Jetson 등 엣지 디바이스 실측 (컨테이너 수치는 Mac의 Docker 기준이라 대신할 수 없다)
-- 운영 항목: 브로커 인증·TLS, 이벤트 보관 정책, GStreamer·DeepStream 수신
-- 추락 위험 구역(개구부·단부) 직접 인식
-- 다중 카메라 동시 처리
+- [결과 상세](docs/results.md): 위 수치의 표와 해석
+- [실험 기록](docs/experiments.md): E01~E09. 조건, 실패한 시도, 내가 틀렸던 것까지
+- [다이어그램 원본](docs/diagrams): 다시 그리는 방법과 아이콘 출처
+- [샘플 영상 출처](docs/samples.md)
+
+## 출처
+
+- 데이터: [Hard Hat Detection](https://www.kaggle.com/datasets/andrewmvd/hard-hat-detection) (Kaggle, CC0) 5,000장. 학습 4,000 / 검증 500 / 테스트 500
+- 시연 영상: Pexels. 목록은 [docs/samples.md](docs/samples.md)
+- 아키텍처 그림은 [stack-diagram](https://github.com/caru-ini/stack-diagram), 설계 그림은 [diagram-design](https://github.com/cathrynlavery/diagram-design)으로 그렸다. 로고는 각 프로젝트의 공식 저장소에서 가져왔고 상표는 각 소유자의 것이다.
