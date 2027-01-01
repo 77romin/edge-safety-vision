@@ -17,7 +17,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-[English](docs/README.en.md) | **한국어**
+[English](docs/README.en.md) | **한국어** | [日本語](docs/README.ja.md) | [简体中文](docs/README.zh-CN.md)
 
 </div>
 

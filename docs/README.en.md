@@ -17,7 +17,7 @@ An edge vision pipeline that finds workers without a hard hat on industrial CCTV
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-**English** | [한국어](../README.md)
+**English** | [한국어](../README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 </div>
 
@@ -235,8 +235,8 @@ docs/       results, experiment log, diagram sources
 
 - [Results](results.md): tables and interpretation behind the numbers above (Korean)
 - [Experiment log](experiments.md): E01 to E09, with conditions, failed attempts and my own mistakes (Korean)
-- [Diagram sources](diagrams): how to redraw them and where the icons come from
-- [Sample video sources](samples.md)
+- [Diagram sources](diagrams): how to redraw them and where the icons come from (Korean)
+- [Sample video sources](samples.md) (Korean)
 
 ## Credits
 
