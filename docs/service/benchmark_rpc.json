@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "video": "site1.mp4",
+    "frames": 200,
+    "frame_size": "1920x1080",
+    "weights": "best.onnx",
+    "target": "localhost:50061",
+    "machine": "Darwin arm64",
+    "note": "클라이언트와 서버가 같은 기계. 네트워크 전송 시간은 거의 포함되지 않는다"
+  },
+  "modes": {
+    "in_process": {
+      "total_ms_p50": 14.69,
+      "total_ms_p95": 18.92
+    },
+    "grpc_unary_full_frame": {
+      "total_ms_p50": 23.36,
+      "total_ms_p95": 25.81,
+      "client_encode_ms_p50": 5.17,
+      "rpc_ms_p50": 18.14,
+      "server_decode_ms_p50": 4.83,
+      "server_infer_ms_p50": 12.72,
+      "transport_ms_p50": 0.58,
+      "payload_kb_mean": 682.4,
+      "agreement_with_inprocess": 0.9735
+    },
+    "grpc_unary_640": {
+      "total_ms_p50": 16.78,
+      "total_ms_p95": 19.64,
+      "client_encode_ms_p50": 1.58,
+      "rpc_ms_p50": 15.09,
+      "server_decode_ms_p50": 0.76,
+      "server_infer_ms_p50": 13.84,
+      "transport_ms_p50": 0.5,
+      "payload_kb_mean": 98.6,
+      "agreement_with_inprocess": 0.9246
+    },
+    "grpc_stream_640": {
+      "total_ms_p50": 17.14,
+      "total_ms_p95": 19.97,
+      "client_encode_ms_p50": 1.53,
+      "rpc_ms_p50": 15.39,
+      "server_decode_ms_p50": 0.77,
+      "server_infer_ms_p50": 14.18,
+      "transport_ms_p50": 0.4,
+      "payload_kb_mean": 98.6,
+      "agreement_with_inprocess": 0.9246
+    }
+  },
+  "event_payload": {
+    "detections": 9,
+    "snapshot_jpeg_bytes": 147437,
+    "without_snapshot": {
+      "protobuf_bytes": 377,
+      "json_bytes": 966
+    },
+    "with_snapshot": {
+      "protobuf_bytes": 147818,
+      "json_base64_bytes": 197571
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "weights": "best.onnx",
+  "videos": [
+    "site1.mp4",
+    "site2.mp4",
+    "site3.mp4"
+  ],
+  "frames": 30,
+  "ultralytics_boxes": 100,
+  "detector_boxes": 103,
+  "matched_iou_0.99": 100,
+  "identical_sets": false,
+  "max_conf_diff": 0.0005,
+  "max_coord_diff_px": 0.05,
+  "mismatch_examples": [
+    {
+      "video": "site3.mp4",
+      "frame": 0,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.761
+    },
+    {
+      "video": "site3.mp4",
+      "frame": 50,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.778
+    },
+    {
+      "video": "site3.mp4",
+      "frame": 50,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.402
+    }
+  ],
+  "note": "점수가 임계값(head 0.10, helmet 0.25) 바로 근처인 박스는 소수점 차이로 한쪽에만 남을 수 있다"
+}

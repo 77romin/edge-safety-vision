@@ -1,0 +1,20 @@
+NAME                                  CPU %      MEM USAGE / LIMIT
+edge-safety-vision-api-1              0.20%      49.16MiB / 7.748GiB
+edge-safety-vision-detector-1         1062.04%   243.6MiB / 7.748GiB
+edge-safety-vision-inference-1        0.02%      129.9MiB / 7.748GiB
+edge-safety-vision-broker-1           0.03%      3.469MiB / 7.748GiB
+edge-safety-vision-camera-1           191.24%    520.9MiB / 7.748GiB
+withyoumap-back-1                     0.05%      563.3MiB / 7.748GiB
+withyoumap-tunnel-1                   0.17%      32.09MiB / 7.748GiB
+withyoumap-web-1                      0.00%      33.21MiB / 7.748GiB
+withyoumap-db-1                       0.20%      624.3MiB / 7.748GiB
+excalidraw-local-canvas               0.00%      45.34MiB / 7.748GiB
+penpot-local-penpot-frontend-1        0.00%      348.4MiB / 7.748GiB
+penpot-local-penpot-backend-1         2.62%      1.178GiB / 7.748GiB
+penpot-local-penpot-exporter-1        0.00%      198MiB / 7.748GiB
+penpot-local-penpot-admin-console-1   0.00%      99.88MiB / 7.748GiB
+penpot-local-penpot-postgres-1        3.56%      113.4MiB / 7.748GiB
+penpot-local-penpot-mcp-1             0.00%      115MiB / 7.748GiB
+penpot-local-penpot-mailpit-1         0.00%      14.43MiB / 7.748GiB
+penpot-local-penpot-valkey-1          0.15%      25.47MiB / 7.748GiB
+edge-safety-vision:local 614MB

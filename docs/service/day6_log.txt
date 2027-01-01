@@ -1,0 +1,224 @@
+포트: API 8000 · MQTT 1883 · gRPC 50051
+== 1/7 ONNX 가중치 (weights/best.pt 에서 내보내기)
+Ultralytics 8.4.265 🚀 Python-3.12.16 torch-2.16.0 CPU (Apple M6)
+YOLO11n summary (fused): 101 layers, 2,597,294 parameters, 0 gradients, 6.4 GFLOPs
+
+[34m[1mPyTorch:[0m starting from 'weights/best.pt' with input shape (1, 3, 640, 640) BCHW and output shape(s) (1, 6, 8400) (5.3 MB)
+
+[34m[1mONNX:[0m starting export with onnx 1.24.0 opset 18...
+[34m[1mONNX:[0m simplified graph from 355 to 320 nodes
+[34m[1mONNX:[0m export success ✅ 0.5s, saved as 'weights/best.onnx' (10.1 MB)
+
+Export complete (0.5s)
+Results saved to [1m/Users/mink/devLab/project/edge-safety-vision/weights/best.onnx[0m
+Predict:         yolo predict task=detect model=weights/best.onnx imgsz=640
+Validate:        yolo val task=detect model=weights/best.onnx imgsz=640 data=/Users/mink/datasets/hardhat2/hardhat.yaml
+Visualize:       https://netron.app
+💡 Learn more at https://docs.ultralytics.com/modes/export
+total 31432
+-rw-r--r--@ 1 mink  staff  10576071 Jan  2 01:25 best.onnx
+-rw-r--r--@ 1 mink  staff   5513050 Jan  1 18:46 best.pt
+== 2/7 패키지 설치
+== 3/7 Protobuf·gRPC 코드 생성
+생성 완료: service/esv_pb2.py, service/esv_pb2_grpc.py
+== 4/7 단위 테스트
+................                                                         [100%]
+16 passed in 0.24s
+== 5/7 직접 짠 추론 코드가 ultralytics와 같은 결과를 내는지
+  "detector_boxes": 103,
+  "matched_iou_0.99": 100,
+  "identical_sets": false,
+  "max_conf_diff": 0.0005,
+  "max_coord_diff_px": 0.05,
+  "mismatch_examples": [
+    {
+      "video": "site3.mp4",
+      "frame": 0,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.761
+    },
+    {
+      "video": "site3.mp4",
+      "frame": 50,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.778
+    },
+    {
+      "video": "site3.mp4",
+      "frame": 50,
+      "only_in": "detector.py",
+      "label": "helmet",
+      "conf": 0.402
+    }
+  ],
+  "note": "점수가 임계값(head 0.10, helmet 0.25) 바로 근처인 박스는 소수점 차이로 한쪽에만 남을 수 있다"
+}
+== 6/7 gRPC 추론 서버 측정 (이 기계에서 직접 실행)
+gRPC 추론 서버 시작: 포트 50061 · 모델 best.onnx · CPUExecutionProvider
+방식                              p50      p95      압축       전송량      일치
+in_process                    14.69    18.92    0.00     0.0KB       -
+grpc_unary_full_frame         23.36    25.81    5.17   682.4KB  0.9735
+grpc_unary_640                16.78    19.64    1.58    98.6KB  0.9246
+grpc_stream_640               17.14    19.97    1.53    98.6KB  0.9246
+{"detections": 9, "snapshot_jpeg_bytes": 147437, "without_snapshot": {"protobuf_bytes": 377, "json_bytes": 966}, "with_snapshot": {"protobuf_bytes": 147818, "json_base64_bytes": 197571}}
+== 7/7 docker compose 로 전체 기동 후 검사
+ Container edge-safety-vision-broker-1 Creating 
+ Container edge-safety-vision-inference-1 Creating 
+ Container edge-safety-vision-camera-1 Creating 
+ Container edge-safety-vision-camera-1 Created 
+ Container edge-safety-vision-broker-1 Created 
+ Container edge-safety-vision-detector-1 Creating 
+ Container edge-safety-vision-inference-1 Created 
+ Container edge-safety-vision-api-1 Creating 
+ Container edge-safety-vision-detector-1 Created 
+ Container edge-safety-vision-api-1 Created 
+ Container edge-safety-vision-broker-1 Starting 
+ Container edge-safety-vision-camera-1 Starting 
+ Container edge-safety-vision-inference-1 Starting 
+ Container edge-safety-vision-broker-1 Started 
+ Container edge-safety-vision-camera-1 Started 
+ Container edge-safety-vision-detector-1 Starting 
+ Container edge-safety-vision-inference-1 Started 
+ Container edge-safety-vision-api-1 Starting 
+ Container edge-safety-vision-detector-1 Started 
+ Container edge-safety-vision-api-1 Started 
+[통과] API가 뜨고 브로커에 연결된다 · GET /health mqtt_connected
+[통과] MQTT로 보낸 이벤트(Protobuf)가 API에서 조회된다 · MQTT 발행 → GET /api/events/selftest-1798820883-1
+[실패] 같은 이벤트를 다시 받아도 한 번만 저장한다 · 같은 이벤트 2번 더 발행: 저장 건수 1 → 2
+[통과] 화면 이미지가 바이트 그대로 보존된다 · HTTP 200, 867바이트 (보낸 것 867바이트)
+[통과] 깨진 메시지를 받아도 구독이 죽지 않는다 · 깨진 메시지 2개 뒤에 보낸 정상 이벤트가 저장됨
+[통과] API가 내려가 있는 동안 온 이벤트를 잃지 않는다 · API 중지 → 이벤트 발행 → API 시작 → 그 이벤트가 조회됨
+[통과] REST로 보낸 이미지가 gRPC 추론 서버를 거쳐 결과로 돌아온다 · 1920x1080 → 탐지 7개, 추론 170.48 ms
+[통과] 이미지가 아닌 요청은 400으로 거절한다 · HTTP 400
+[통과] 카메라(탐지기)가 상태를 보고한다 · 9.2 FPS, 지연 p50 120.6 ms
+[통과] RTSP 영상에서 실제 이벤트가 만들어져 저장된다 · cam1-1798820886190-1: 미착용 1명, 판정 지연 122.0 ms, 이미지 True
+[통과] 탐지기가 강제 종료되면 브로커가 오프라인을 알린다 (Last Will) · 강제 종료 0.2초 뒤 오프라인 통보, 다시 시작 후 7.1초 뒤 온라인
+
+10/11 통과
+-- docker compose ps
+SERVICE     STATE     STATUS
+api         running   Up 11 seconds (healthy)
+broker      running   Up 17 seconds
+camera      running   Up 17 seconds
+detector    running   Up 8 seconds
+inference   running   Up 17 seconds
+-- docker stats
+NAME                                  CPU %      MEM USAGE / LIMIT
+edge-safety-vision-api-1              0.11%      49.24MiB / 7.748GiB
+edge-safety-vision-detector-1         1025.32%   244.1MiB / 7.748GiB
+edge-safety-vision-inference-1        0.04%      129.9MiB / 7.748GiB
+edge-safety-vision-broker-1           0.01%      3.227MiB / 7.748GiB
+edge-safety-vision-camera-1           201.77%    520.7MiB / 7.748GiB
+withyoumap-back-1                     0.04%      563.3MiB / 7.748GiB
+withyoumap-tunnel-1                   0.16%      31.83MiB / 7.748GiB
+withyoumap-web-1                      0.00%      33.21MiB / 7.748GiB
+withyoumap-db-1                       3.16%      624.4MiB / 7.748GiB
+excalidraw-local-canvas               0.00%      45.34MiB / 7.748GiB
+penpot-local-penpot-frontend-1        0.00%      348.4MiB / 7.748GiB
+penpot-local-penpot-backend-1         0.08%      1.178GiB / 7.748GiB
+penpot-local-penpot-exporter-1        0.00%      198MiB / 7.748GiB
+penpot-local-penpot-admin-console-1   0.00%      99.88MiB / 7.748GiB
+penpot-local-penpot-postgres-1        3.99%      112.7MiB / 7.748GiB
+penpot-local-penpot-mcp-1             0.00%      115MiB / 7.748GiB
+penpot-local-penpot-mailpit-1         0.00%      14.69MiB / 7.748GiB
+penpot-local-penpot-valkey-1          2.63%      26.32MiB / 7.748GiB
+-- image
+edge-safety-vision:local 614MB
+-- detector log
+[EVENT 1] 미착용 1명 · 트랙 [1] · 지연 122 ms · event_0001.jpg
+[EVENT 1] 미착용 1명 · 트랙 [1] · 지연 73 ms · event_0001.jpg
+-- api log
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     192.168.65.1:30721 - "GET /health HTTP/1.1" 200 OK
+INFO:     192.168.65.1:36720 - "GET /api/events/selftest-1798820883-1 HTTP/1.1" 200 OK
+INFO:     192.168.65.1:33429 - "GET /health HTTP/1.1" 200 OK
+INFO:     192.168.65.1:46878 - "GET /health HTTP/1.1" 200 OK
+INFO:     192.168.65.1:30444 - "GET /api/events/selftest-1798820883-1/snapshot HTTP/1.1" 200 OK
+[mqtt] 메시지 무시 (esv/selftest/event): DecodeError: Error parsing message with type 'esv.v1.SafetyEvent': Wire format was corrupt
+[mqtt] 메시지 무시 (esv/selftest/status): JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+INFO:     192.168.65.1:54919 - "GET /api/events/selftest-1798820883-2 HTTP/1.1" 404 Not Found
+INFO:     192.168.65.1:43404 - "GET /api/events/selftest-1798820883-2 HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     192.168.65.1:59987 - "GET /health HTTP/1.1" 200 OK
+INFO:     192.168.65.1:60594 - "GET /api/events/selftest-1798820883-3 HTTP/1.1" 200 OK
+INFO:     192.168.65.1:18797 - "POST /api/detect HTTP/1.1" 200 OK
+INFO:     192.168.65.1:47151 - "POST /api/detect HTTP/1.1" 400 Bad Request
+INFO:     192.168.65.1:22082 - "GET /api/cameras HTTP/1.1" 200 OK
+INFO:     192.168.65.1:53896 - "GET /api/events?camera_id=cam1&limit=5 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56252 - "GET /health HTTP/1.1" 200 OK
+-- camera log
+2027/01/01 16:28:03 INF [path cam1] RTP packets are too big (1472 > 1452), remuxing them into smaller ones
+[vist#0:0/h264 @ 0xffffaec13e20] Resumed reading at pts 0.533 with rate 1.050 after a lag of 0.388s
+2027/01/01 16:28:03 INF [RTSP] [conn 172.19.0.5:34780] opened
+2027/01/01 16:28:03 INF [RTSP] [session 7e6585c6] created by 172.19.0.5:34780
+2027/01/01 16:28:03 INF [RTSP] [session 7e6585c6] is reading from path 'cam1', with TCP, 1 track (H264)
+2027/01/01 16:28:12 INF [RTSP] [conn 172.19.0.5:34780] closed: read tcp 172.19.0.3:8554->172.19.0.5:34780: read: connection reset by peer
+2027/01/01 16:28:12 INF [RTSP] [session 7e6585c6] destroyed: not in use
+2027/01/01 16:28:12 INF [RTSP] [conn 172.19.0.5:44200] opened
+2027/01/01 16:28:12 INF [RTSP] [session a60e8639] created by 172.19.0.5:44200
+2027/01/01 16:28:12 INF [RTSP] [session a60e8639] is reading from path 'cam1', with TCP, 1 track (H264)
+방식                              p50      p95      압축       전송량      일치
+in_process                    72.08   154.53    0.00     0.0KB       -
+grpc_unary_full_frame        330.00   444.15    9.77   682.1KB  0.9743
+grpc_unary_640               275.60   452.99    2.86    98.6KB    0.93
+grpc_stream_640              258.57   438.76    2.90    98.6KB    0.93
+{"detections": 9, "snapshot_jpeg_bytes": 146698, "without_snapshot": {"protobuf_bytes": 377, "json_bytes": 962}, "with_snapshot": {"protobuf_bytes": 147079, "json_base64_bytes": 196583}}
+ Container edge-safety-vision-api-1 Stopping 
+ Container edge-safety-vision-detector-1 Stopping 
+ Container edge-safety-vision-detector-1 Stopped 
+ Container edge-safety-vision-detector-1 Removing 
+ Container edge-safety-vision-api-1 Stopped 
+ Container edge-safety-vision-api-1 Removing 
+ Container edge-safety-vision-detector-1 Removed 
+ Container edge-safety-vision-camera-1 Stopping 
+ Container edge-safety-vision-api-1 Removed 
+ Container edge-safety-vision-inference-1 Stopping 
+ Container edge-safety-vision-broker-1 Stopping 
+ Container edge-safety-vision-broker-1 Stopped 
+ Container edge-safety-vision-broker-1 Removing 
+ Container edge-safety-vision-broker-1 Removed 
+ Container edge-safety-vision-inference-1 Stopped 
+ Container edge-safety-vision-inference-1 Removing 
+ Container edge-safety-vision-inference-1 Removed 
+ Container edge-safety-vision-camera-1 Stopped 
+ Container edge-safety-vision-camera-1 Removing 
+ Container edge-safety-vision-camera-1 Removed 
+ Volume edge-safety-vision_esv-data Removing 
+ Network edge-safety-vision_default Removing 
+ Volume edge-safety-vision_esv-data Removed 
+ Network edge-safety-vision_default Removed 
+ Network edge-safety-vision_default Creating 
+ Volume edge-safety-vision_esv-data Creating 
+ Volume edge-safety-vision_esv-data Created 
+ Network edge-safety-vision_default Created 
+ Container edge-safety-vision-inference-1 Creating 
+ Container edge-safety-vision-broker-1 Creating 
+ Container edge-safety-vision-camera-1 Creating 
+ Container edge-safety-vision-camera-1 Created 
+ Container edge-safety-vision-inference-1 Created 
+ Container edge-safety-vision-broker-1 Created 
+ Container edge-safety-vision-api-1 Creating 
+ Container edge-safety-vision-detector-1 Creating 
+ Container edge-safety-vision-api-1 Created 
+ Container edge-safety-vision-detector-1 Created 
+ Container edge-safety-vision-broker-1 Starting 
+ Container edge-safety-vision-inference-1 Starting 
+ Container edge-safety-vision-camera-1 Starting 
+ Container edge-safety-vision-broker-1 Started 
+ Container edge-safety-vision-inference-1 Started 
+ Container edge-safety-vision-api-1 Starting 
+ Container edge-safety-vision-camera-1 Started 
+ Container edge-safety-vision-detector-1 Starting 
+ Container edge-safety-vision-api-1 Started 
+ Container edge-safety-vision-detector-1 Started 
+관제 화면: http://localhost:8000   (끄려면: docker compose down)
+== 결과 커밋
