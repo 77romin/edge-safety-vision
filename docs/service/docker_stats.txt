@@ -1,0 +1,7 @@
+NAME                                  CPU %     MEM USAGE / LIMIT
+edge-safety-vision-detector-1         325.66%   255.7MiB / 7.748GiB
+edge-safety-vision-api-1              27.78%    48.77MiB / 7.748GiB
+edge-safety-vision-broker-1           0.02%     10.78MiB / 7.748GiB
+edge-safety-vision-inference-1        0.06%     126.8MiB / 7.748GiB
+edge-safety-vision-camera-1           4.01%     63.7MiB / 7.748GiB
+edge-safety-vision:local 614MB

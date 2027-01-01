@@ -1,0 +1,85 @@
+{
+  "meta": {
+    "docker_cpus": 12,
+    "settle_s": 15,
+    "window_s": 30,
+    "source_fps": 30,
+    "camera_cpu_percent": 3.2,
+    "camera_mem": "63.82MiB",
+    "rule": "FPS가 최고치의 97% 이상인 설정 중 CPU 사용률이 가장 낮은 것"
+  },
+  "rows": [
+    {
+      "threads": "default(12)",
+      "spin": true,
+      "fps": 19.4,
+      "latency_ms_p50": 63.6,
+      "detector_cpu_percent": 1281.4,
+      "detector_mem": "261.6MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 1,
+      "spin": false,
+      "fps": 13.4,
+      "latency_ms_p50": 90.9,
+      "detector_cpu_percent": 129.7,
+      "detector_mem": "254.7MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 2,
+      "spin": false,
+      "fps": 21.8,
+      "latency_ms_p50": 61.5,
+      "detector_cpu_percent": 217.0,
+      "detector_mem": "254.6MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 4,
+      "spin": false,
+      "fps": 29.6,
+      "latency_ms_p50": 33.4,
+      "detector_cpu_percent": 336.0,
+      "detector_mem": "256.3MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 6,
+      "spin": false,
+      "fps": 29.6,
+      "latency_ms_p50": 30.6,
+      "detector_cpu_percent": 354.1,
+      "detector_mem": "252MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 8,
+      "spin": false,
+      "fps": 29.8,
+      "latency_ms_p50": 28.7,
+      "detector_cpu_percent": 413.0,
+      "detector_mem": "251.2MiB",
+      "reconnects": 0
+    },
+    {
+      "threads": 4,
+      "spin": true,
+      "fps": 29.3,
+      "latency_ms_p50": 33.9,
+      "detector_cpu_percent": 440.0,
+      "detector_mem": "254.1MiB",
+      "reconnects": 0
+    }
+  ],
+  "chosen": {
+    "threads": 4,
+    "spin": false,
+    "fps": 29.6,
+    "latency_ms_p50": 33.4,
+    "detector_cpu_percent": 336.0,
+    "detector_mem": "256.3MiB",
+    "reconnects": 0
+  }
+}

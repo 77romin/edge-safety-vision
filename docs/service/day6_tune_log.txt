@@ -1,0 +1,144 @@
+ Container edge-safety-vision-detector-1 Stopping 
+ Container edge-safety-vision-api-1 Stopping 
+ Container edge-safety-vision-api-1 Stopped 
+ Container edge-safety-vision-api-1 Removing 
+ Container edge-safety-vision-detector-1 Stopped 
+ Container edge-safety-vision-detector-1 Removing 
+ Container edge-safety-vision-api-1 Removed 
+ Container edge-safety-vision-inference-1 Stopping 
+ Container edge-safety-vision-detector-1 Removed 
+ Container edge-safety-vision-broker-1 Stopping 
+ Container edge-safety-vision-camera-1 Stopping 
+ Container edge-safety-vision-broker-1 Stopped 
+ Container edge-safety-vision-broker-1 Removing 
+ Container edge-safety-vision-broker-1 Removed 
+ Container edge-safety-vision-inference-1 Stopped 
+ Container edge-safety-vision-inference-1 Removing 
+ Container edge-safety-vision-inference-1 Removed 
+ Container edge-safety-vision-camera-1 Stopped 
+ Container edge-safety-vision-camera-1 Removing 
+ Container edge-safety-vision-camera-1 Removed 
+ Volume edge-safety-vision_esv-data Removing 
+ Network edge-safety-vision_default Removing 
+ Volume edge-safety-vision_esv-data Removed 
+ Network edge-safety-vision_default Removed 
+포트: API 8000 · MQTT 1883 · gRPC 50051 · Docker CPU 12개
+== 1/8 샘플을 1080p 스트림용으로 변환 (처음 한 번만)
+/Users/mink/devLab/project/edge-safety-vision/samples/site1_1080p.mp4
+== 2/8 코드 생성 · 단위 테스트
+생성 완료: service/esv_pb2.py, service/esv_pb2_grpc.py
+................                                                         [100%]
+16 passed in 0.19s
+== 3/8 ultralytics 결과와 일치하는지 (NMS 기준 수정 후)
+  "weights": "best.onnx",
+  "videos": [
+    "site1.mp4",
+    "site2.mp4",
+    "site3.mp4"
+  ],
+  "frames": 30,
+  "ultralytics_boxes": 100,
+  "detector_boxes": 100,
+  "matched_iou_0.99": 100,
+  "identical_sets": true,
+  "max_conf_diff": 0.0005,
+  "max_coord_diff_px": 0.05,
+  "mismatch_examples": [],
+  "note": "점수가 임계값(head 0.10, helmet 0.25) 바로 근처인 박스는 소수점 차이로 한쪽에만 남을 수 있다"
+}
+== 4/8 gRPC 추론 서버 측정 (이 기계에서 직접 실행)
+gRPC 추론 서버 시작: 포트 50061 · 모델 best.onnx · CPUExecutionProvider
+방식                              p50      p95      압축       전송량      일치
+in_process                    15.18    20.20    0.00     0.0KB       -
+grpc_unary_full_frame         23.82    30.95    5.16   648.7KB  0.9832
+grpc_unary_640                17.32    22.16    1.71    99.0KB  0.9382
+grpc_stream_640               17.38    24.60    1.66    99.0KB  0.9382
+{"detections": 8, "snapshot_jpeg_bytes": 147700, "without_snapshot": {"protobuf_bytes": 342, "json_bytes": 884}, "with_snapshot": {"protobuf_bytes": 148046, "json_base64_bytes": 197841}}
+== 5/8 스레드 수에 따른 추론 속도 · CPU 사용량 (이 기계 / 컨테이너, 다른 부하 없이)
+-- 이 기계
+threads  default(12) spin True  | 연속   14.1 ms  5.98코어 | 30fps   13.7 ms  29.8fps  3.31코어
+threads  default(12) spin False | 연속   15.3 ms  3.45코어 | 30fps   15.2 ms  29.6fps  1.62코어
+threads            1 spin True  | 연속   17.5 ms  1.04코어 | 30fps   17.6 ms  29.8fps  0.56코어
+threads            1 spin False | 연속   17.3 ms  1.04코어 | 30fps   17.4 ms  29.8fps  0.56코어
+threads            2 spin True  | 연속   13.2 ms  2.04코어 | 30fps   13.7 ms  29.8fps  0.98코어
+threads            2 spin False | 연속   14.1 ms  1.65코어 | 30fps   14.6 ms  29.2fps  0.78코어
+threads            4 spin True  | 연속   13.6 ms  3.84코어 | 30fps   13.9 ms  29.6fps  2.08코어
+threads            4 spin False | 연속   14.6 ms  2.65코어 | 30fps   14.8 ms  29.8fps  1.21코어
+threads            6 spin True  | 연속   14.0 ms  5.96코어 | 30fps   13.6 ms  29.8fps  3.24코어
+threads            6 spin False | 연속   15.0 ms  3.26코어 | 30fps   15.2 ms  29.8fps  1.55코어
+threads            8 spin True  | 연속   20.0 ms  7.28코어 | 30fps   17.2 ms  29.8fps  5.24코어
+threads            8 spin False | 연속   15.2 ms  3.78코어 | 30fps   15.3 ms  29.8fps  1.83코어
+ Image edge-safety-vision:local Built 
+ Image edge-safety-vision:local Built 
+ Image edge-safety-vision:local Built 
+-- 컨테이너
+threads  default(12) spin True  | 연속   41.7 ms 11.55코어 | 30fps   46.0 ms  19.5fps 11.29코어
+threads  default(12) spin False | 연속   26.5 ms  4.82코어 | 30fps   26.3 ms  29.7fps  3.71코어
+threads            1 spin True  | 연속   72.9 ms  1.04코어 | 30fps   72.4 ms  13.6fps  1.03코어
+threads            1 spin False | 연속   72.4 ms  1.04코어 | 30fps   72.2 ms  13.7fps  1.03코어
+threads            2 spin True  | 연속   41.7 ms  2.07코어 | 30fps   41.8 ms  23.5fps  2.05코어
+threads            2 spin False | 연속   42.4 ms  1.92코어 | 30fps   43.1 ms  21.4fps  1.88코어
+threads            4 spin True  | 연속   31.5 ms  4.11코어 | 30fps   30.9 ms  29.6fps  4.01코어
+threads            4 spin False | 연속   33.3 ms  3.14코어 | 30fps   33.4 ms  28.3fps  3.03코어
+threads            6 spin True  | 연속   26.4 ms  6.19코어 | 30fps   23.5 ms  29.8fps  5.51코어
+threads            6 spin False | 연속   26.3 ms  4.00코어 | 30fps   26.7 ms  28.4fps  3.23코어
+threads            8 spin True  | 연속   33.6 ms  8.13코어 | 30fps   32.7 ms  28.3fps  7.95코어
+threads            8 spin False | 연속   28.6 ms  4.10코어 | 30fps   28.9 ms  29.6fps  3.62코어
+== 6/8 docker compose 로 전체 기동 후 검사
+ Container edge-safety-vision-camera-1 Started 
+ Container edge-safety-vision-detector-1 Starting 
+ Container edge-safety-vision-inference-1 Started 
+ Container edge-safety-vision-api-1 Starting 
+ Container edge-safety-vision-detector-1 Started 
+ Container edge-safety-vision-api-1 Started 
+[통과] API가 뜨고 브로커에 연결된다 · GET /health mqtt_connected
+[통과] MQTT로 보낸 이벤트(Protobuf)가 API에서 조회된다 · MQTT 발행 → GET /api/events/selftest-1798822534-1
+[통과] 같은 이벤트를 다시 받아도 한 번만 저장한다 · 같은 이벤트 2번 더 발행: selftest 저장 건수 1 → 1
+[통과] 화면 이미지가 바이트 그대로 보존된다 · HTTP 200, 867바이트 (보낸 것 867바이트)
+[통과] 깨진 메시지를 받아도 구독이 죽지 않는다 · 깨진 메시지 2개 뒤에 보낸 정상 이벤트가 저장됨
+[통과] API가 내려가 있는 동안 온 이벤트를 잃지 않는다 · API 중지 → 이벤트 발행 → API 시작 → 그 이벤트가 조회됨
+[통과] REST로 보낸 이미지가 gRPC 추론 서버를 거쳐 결과로 돌아온다 · 1920x1080 → 탐지 7개, 추론 35.83 ms
+[통과] 이미지가 아닌 요청은 400으로 거절한다 · HTTP 400
+[통과] 카메라(탐지기)가 상태를 보고한다 · 28.8 FPS, 지연 p50 35.4 ms
+[통과] RTSP 영상에서 실제 이벤트가 만들어져 저장된다 · cam1-1798822535867-1: 미착용 1명, 판정 지연 34.5 ms, 이미지 True
+[통과] 탐지기가 강제 종료되면 브로커가 오프라인을 알린다 (Last Will) · 강제 종료 0.1초 뒤 오프라인 통보, 다시 시작 후 6.7초 뒤 온라인
+
+11/11 통과
+== 7/8 파이프라인에서 스레드 설정 비교 (설정마다 약 1분)
+{'threads': 'default(12)', 'spin': True, 'fps': 19.4, 'latency_ms_p50': 63.6, 'detector_cpu_percent': 1281.4, 'detector_mem': '261.6MiB', 'reconnects': 0}
+{'threads': 1, 'spin': False, 'fps': 13.4, 'latency_ms_p50': 90.9, 'detector_cpu_percent': 129.7, 'detector_mem': '254.7MiB', 'reconnects': 0}
+{'threads': 2, 'spin': False, 'fps': 21.8, 'latency_ms_p50': 61.5, 'detector_cpu_percent': 217.0, 'detector_mem': '254.6MiB', 'reconnects': 0}
+{'threads': 4, 'spin': False, 'fps': 29.6, 'latency_ms_p50': 33.4, 'detector_cpu_percent': 336.0, 'detector_mem': '256.3MiB', 'reconnects': 0}
+{'threads': 6, 'spin': False, 'fps': 29.6, 'latency_ms_p50': 30.6, 'detector_cpu_percent': 354.1, 'detector_mem': '252MiB', 'reconnects': 0}
+{'threads': 8, 'spin': False, 'fps': 29.8, 'latency_ms_p50': 28.7, 'detector_cpu_percent': 413.0, 'detector_mem': '251.2MiB', 'reconnects': 0}
+{'threads': 4, 'spin': True, 'fps': 29.3, 'latency_ms_p50': 33.9, 'detector_cpu_percent': 440.0, 'detector_mem': '254.1MiB', 'reconnects': 0}
+선택: {'threads': 4, 'spin': False, 'fps': 29.6, 'latency_ms_p50': 33.4, 'detector_cpu_percent': 336.0, 'detector_mem': '256.3MiB', 'reconnects': 0}
+== 8/8 상태 기록 · 커밋
+-- docker compose ps
+SERVICE     STATE     STATUS
+api         running   Up 6 minutes (healthy)
+broker      running   Up 6 minutes
+camera      running   Up 6 minutes
+detector    running   Up 25 seconds
+inference   running   Up 6 minutes
+-- docker stats (선택된 설정으로 실행 중)
+NAME                                  CPU %     MEM USAGE / LIMIT
+edge-safety-vision-detector-1         330.60%   254.8MiB / 7.748GiB
+edge-safety-vision-api-1              0.12%     48.32MiB / 7.748GiB
+edge-safety-vision-broker-1           0.02%     10.79MiB / 7.748GiB
+edge-safety-vision-inference-1        0.06%     126.8MiB / 7.748GiB
+edge-safety-vision-camera-1           2.88%     63.4MiB / 7.748GiB
+-- image
+edge-safety-vision:local 614MB
+-- detector log
+[EVENT 1] 미착용 1명 · 트랙 [1] · 지연 48 ms · event_0001.jpg
+-- camera log
+2027/01/01 17:00:48 INF [RTSP] [conn 172.19.0.5:44682] opened
+2027/01/01 17:00:48 INF [RTSP] [session 6eef4d2c] created by 172.19.0.5:44682
+2027/01/01 17:00:48 INF [RTSP] [session 6eef4d2c] is reading from path 'cam1', with TCP, 1 track (H264)
+2027/01/01 17:01:36 INF [RTSP] [session 6eef4d2c] destroyed: torn down by 172.19.0.5:44682
+2027/01/01 17:01:36 INF [RTSP] [conn 172.19.0.5:44682] closed: read tcp 172.19.0.3:8554->172.19.0.5:44682: read: connection reset by peer
+2027/01/01 17:01:37 INF [RTSP] [conn 172.19.0.5:49214] opened
+2027/01/01 17:01:37 INF [RTSP] [session 4e41b394] created by 172.19.0.5:49214
+2027/01/01 17:01:37 INF [RTSP] [session 4e41b394] is reading from path 'cam1', with TCP, 1 track (H264)
+관제 화면: http://localhost:8000

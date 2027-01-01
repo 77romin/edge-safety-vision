@@ -1,0 +1,72 @@
+{
+  "passed": 11,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "API가 뜨고 브로커에 연결된다",
+      "ok": true,
+      "detail": "GET /health mqtt_connected",
+      "seconds": 1.0
+    },
+    {
+      "check": "MQTT로 보낸 이벤트(Protobuf)가 API에서 조회된다",
+      "ok": true,
+      "detail": "MQTT 발행 → GET /api/events/selftest-1798822534-1",
+      "seconds": 0.5
+    },
+    {
+      "check": "같은 이벤트를 다시 받아도 한 번만 저장한다",
+      "ok": true,
+      "detail": "같은 이벤트 2번 더 발행: selftest 저장 건수 1 → 1",
+      "seconds": 2.0
+    },
+    {
+      "check": "화면 이미지가 바이트 그대로 보존된다",
+      "ok": true,
+      "detail": "HTTP 200, 867바이트 (보낸 것 867바이트)",
+      "seconds": 0.0
+    },
+    {
+      "check": "깨진 메시지를 받아도 구독이 죽지 않는다",
+      "ok": true,
+      "detail": "깨진 메시지 2개 뒤에 보낸 정상 이벤트가 저장됨",
+      "seconds": 0.5
+    },
+    {
+      "check": "API가 내려가 있는 동안 온 이벤트를 잃지 않는다",
+      "ok": true,
+      "detail": "API 중지 → 이벤트 발행 → API 시작 → 그 이벤트가 조회됨",
+      "seconds": 1.8
+    },
+    {
+      "check": "REST로 보낸 이미지가 gRPC 추론 서버를 거쳐 결과로 돌아온다",
+      "ok": true,
+      "detail": "1920x1080 → 탐지 7개, 추론 35.83 ms",
+      "seconds": 0.2
+    },
+    {
+      "check": "이미지가 아닌 요청은 400으로 거절한다",
+      "ok": true,
+      "detail": "HTTP 400",
+      "seconds": 0.0
+    },
+    {
+      "check": "카메라(탐지기)가 상태를 보고한다",
+      "ok": true,
+      "detail": "28.8 FPS, 지연 p50 35.4 ms",
+      "seconds": 0.0
+    },
+    {
+      "check": "RTSP 영상에서 실제 이벤트가 만들어져 저장된다",
+      "ok": true,
+      "detail": "cam1-1798822535867-1: 미착용 1명, 판정 지연 34.5 ms, 이미지 True",
+      "seconds": 0.0
+    },
+    {
+      "check": "탐지기가 강제 종료되면 브로커가 오프라인을 알린다 (Last Will)",
+      "ok": true,
+      "detail": "강제 종료 0.1초 뒤 오프라인 통보, 다시 시작 후 6.7초 뒤 온라인",
+      "seconds": 7.8
+    }
+  ]
+}

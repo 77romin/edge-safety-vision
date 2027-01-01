@@ -1,0 +1,204 @@
+{
+  "meta": {
+    "machine": "Darwin arm64",
+    "cpu_count": 12,
+    "onnxruntime": "1.32.0",
+    "weights": "best.onnx",
+    "frame": "1920x1080 (전처리·후처리 포함)",
+    "iterations": 90
+  },
+  "rows": [
+    {
+      "threads": "default(12)",
+      "spin": true,
+      "continuous": {
+        "ms_p50": 14.07,
+        "ms_p95": 16.25,
+        "achieved_fps": 69.3,
+        "cpu_cores_used": 5.98
+      },
+      "paced_30fps": {
+        "ms_p50": 13.71,
+        "ms_p95": 19.66,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 3.31
+      }
+    },
+    {
+      "threads": "default(12)",
+      "spin": false,
+      "continuous": {
+        "ms_p50": 15.27,
+        "ms_p95": 17.98,
+        "achieved_fps": 63.2,
+        "cpu_cores_used": 3.45
+      },
+      "paced_30fps": {
+        "ms_p50": 15.15,
+        "ms_p95": 16.47,
+        "achieved_fps": 29.6,
+        "cpu_cores_used": 1.62
+      }
+    },
+    {
+      "threads": 1,
+      "spin": true,
+      "continuous": {
+        "ms_p50": 17.5,
+        "ms_p95": 18.06,
+        "achieved_fps": 56.9,
+        "cpu_cores_used": 1.04
+      },
+      "paced_30fps": {
+        "ms_p50": 17.65,
+        "ms_p95": 18.32,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 0.56
+      }
+    },
+    {
+      "threads": 1,
+      "spin": false,
+      "continuous": {
+        "ms_p50": 17.31,
+        "ms_p95": 17.83,
+        "achieved_fps": 57.5,
+        "cpu_cores_used": 1.04
+      },
+      "paced_30fps": {
+        "ms_p50": 17.45,
+        "ms_p95": 17.95,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 0.56
+      }
+    },
+    {
+      "threads": 2,
+      "spin": true,
+      "continuous": {
+        "ms_p50": 13.19,
+        "ms_p95": 14.65,
+        "achieved_fps": 75.0,
+        "cpu_cores_used": 2.04
+      },
+      "paced_30fps": {
+        "ms_p50": 13.7,
+        "ms_p95": 15.26,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 0.98
+      }
+    },
+    {
+      "threads": 2,
+      "spin": false,
+      "continuous": {
+        "ms_p50": 14.07,
+        "ms_p95": 25.38,
+        "achieved_fps": 61.6,
+        "cpu_cores_used": 1.65
+      },
+      "paced_30fps": {
+        "ms_p50": 14.6,
+        "ms_p95": 18.24,
+        "achieved_fps": 29.2,
+        "cpu_cores_used": 0.78
+      }
+    },
+    {
+      "threads": 4,
+      "spin": true,
+      "continuous": {
+        "ms_p50": 13.64,
+        "ms_p95": 17.69,
+        "achieved_fps": 67.1,
+        "cpu_cores_used": 3.84
+      },
+      "paced_30fps": {
+        "ms_p50": 13.87,
+        "ms_p95": 15.15,
+        "achieved_fps": 29.6,
+        "cpu_cores_used": 2.08
+      }
+    },
+    {
+      "threads": 4,
+      "spin": false,
+      "continuous": {
+        "ms_p50": 14.62,
+        "ms_p95": 15.5,
+        "achieved_fps": 67.9,
+        "cpu_cores_used": 2.65
+      },
+      "paced_30fps": {
+        "ms_p50": 14.8,
+        "ms_p95": 15.35,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 1.21
+      }
+    },
+    {
+      "threads": 6,
+      "spin": true,
+      "continuous": {
+        "ms_p50": 14.0,
+        "ms_p95": 16.31,
+        "achieved_fps": 70.3,
+        "cpu_cores_used": 5.96
+      },
+      "paced_30fps": {
+        "ms_p50": 13.64,
+        "ms_p95": 17.58,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 3.24
+      }
+    },
+    {
+      "threads": 6,
+      "spin": false,
+      "continuous": {
+        "ms_p50": 15.04,
+        "ms_p95": 16.24,
+        "achieved_fps": 66.0,
+        "cpu_cores_used": 3.26
+      },
+      "paced_30fps": {
+        "ms_p50": 15.15,
+        "ms_p95": 16.59,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 1.55
+      }
+    },
+    {
+      "threads": 8,
+      "spin": true,
+      "continuous": {
+        "ms_p50": 19.97,
+        "ms_p95": 31.69,
+        "achieved_fps": 46.5,
+        "cpu_cores_used": 7.28
+      },
+      "paced_30fps": {
+        "ms_p50": 17.24,
+        "ms_p95": 27.07,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 5.24
+      }
+    },
+    {
+      "threads": 8,
+      "spin": false,
+      "continuous": {
+        "ms_p50": 15.18,
+        "ms_p95": 16.52,
+        "achieved_fps": 65.4,
+        "cpu_cores_used": 3.78
+      },
+      "paced_30fps": {
+        "ms_p50": 15.28,
+        "ms_p95": 16.9,
+        "achieved_fps": 29.8,
+        "cpu_cores_used": 1.83
+      }
+    }
+  ]
+}
