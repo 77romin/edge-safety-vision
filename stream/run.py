@@ -198,6 +198,7 @@ def main():
     ap.add_argument("--out", default="stream/out")
     ap.add_argument("--show", action="store_true", help="화면에 결과 표시 (q로 종료)")
     ap.add_argument("--save-video", default=None, help="결과 영상 저장 경로 (.mp4)")
+    ap.add_argument("--save-fps", type=float, default=20, help="저장 영상의 재생 속도. 처리 FPS와 같게 주면 실제 속도로 재생된다")
     ap.add_argument("--max-seconds", type=float, default=0, help="0이면 소스가 끝날 때까지")
     ap.add_argument("--backend", choices=["ultralytics", "ort"], default="ultralytics")
     ap.add_argument("--retry", type=float, default=0,
@@ -279,7 +280,7 @@ def main():
             if a.save_video:
                 if writer is None:
                     h, w = vis.shape[:2]
-                    writer = cv2.VideoWriter(a.save_video, cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h))
+                    writer = cv2.VideoWriter(a.save_video, cv2.VideoWriter_fourcc(*"mp4v"), a.save_fps, (w, h))
                 writer.write(vis)
             if a.show:
                 cv2.imshow("edge-safety-vision", vis)
