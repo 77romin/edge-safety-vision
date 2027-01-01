@@ -1,0 +1,9 @@
+{
+  "split": "test",
+  "gt_head_total": 580,
+  "head_conf": 0.1,
+  "helmet_conf": 0.25,
+  "helmet_review": 0.8,
+  "helmet_not_reviewed": 959,
+  "cases": 1608
+}
