@@ -5,7 +5,7 @@
     3_model_output.jpg   모델이 낸 후보 박스 전부 (점수 0.05 이상, 아직 판정 전)
     4_decision.jpg       클래스별 임계값 + 추적을 거친 최종 판정 (초록 착용, 빨강 미착용)
 
-처음으로 알림이 울리는 프레임(미착용자가 5프레임 연속 보인 순간)을 쓴다.
+처음으로 알림이 울리는 프레임(같은 미착용자가 5번째로 보인 순간)을 쓴다.
 
 사용: python tools/readme_steps.py --video samples/site1_1080p.mp4 --out docs/assets/steps
 """
@@ -111,7 +111,7 @@ def main():
         label(img, f"{name} {s:.2f}" + (f"  track {tid}" if tid else ""), x1, y1, color)
     if fired:
         cv2.rectangle(img, (0, 0), (img.shape[1], 32), (0, 0, 200), -1)
-        cv2.putText(img, f"ALERT  no helmet x{len(fired)}  (seen {a.min_frames} frames in a row)", (10, 22),
+        cv2.putText(img, f"ALERT  no helmet x{len(fired)}  (seen in {a.min_frames} frames)", (10, 22),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.62, WHITE, 2, cv2.LINE_AA)
     cv2.imwrite(str(out / "4_decision.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 88])
 
