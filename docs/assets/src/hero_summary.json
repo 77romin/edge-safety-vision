@@ -1,0 +1,22 @@
+{
+  "source": "samples/site1_1080p.mp4",
+  "weights": "best.onnx",
+  "device": "auto",
+  "backend": "ort",
+  "reconnects": 0,
+  "head_conf": 0.1,
+  "min_frames": 5,
+  "cooldown_s": 10.0,
+  "dedupe": "track",
+  "realert_s": 60.0,
+  "events_if_time_rule": 1,
+  "head_tracks_seen": 1,
+  "seconds": 8.4,
+  "processed_frames": 235,
+  "dropped_frames": 0,
+  "processed_fps": 27.9,
+  "latency_ms_p50": 19.7,
+  "latency_ms_p95": 46.3,
+  "infer_ms_p50": 17.7,
+  "events": 1
+}

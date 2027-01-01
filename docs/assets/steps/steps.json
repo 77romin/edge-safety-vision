@@ -1,0 +1,23 @@
+{
+  "video": "site1_1080p.mp4",
+  "frame_index": 7,
+  "frame_size": "1920x1080",
+  "alert_fired": true,
+  "candidates_over_0.05": 7,
+  "kept_after_thresholds": {
+    "helmet": 5,
+    "head": 1
+  },
+  "dropped_by_thresholds": 1,
+  "dropped": [
+    {
+      "label": "helmet",
+      "conf": 0.114
+    }
+  ],
+  "thresholds": {
+    "head": 0.1,
+    "helmet": 0.25
+  },
+  "nms_iou": 0.5
+}
