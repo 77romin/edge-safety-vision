@@ -25,15 +25,15 @@ export API_PORT=$(pick_port 8000) MQTT_PORT=$(pick_port 1883) GRPC_PORT=$(pick_p
 BENCH_PORT=$(pick_port 50061)
 echo "포트: API $API_PORT · MQTT $MQTT_PORT · gRPC $GRPC_PORT" | tee -a "$LOG"
 
-step "1/7 패키지 설치"
-pip install -q grpcio grpcio-tools "paho-mqtt>=2.0" fastapi uvicorn pytest 2>&1 | tail -3 | tee -a "$LOG"
-
-step "2/7 ONNX 가중치 (weights/best.pt 에서 내보내기)"
+step "1/7 ONNX 가중치 (weights/best.pt 에서 내보내기)"
 if [ ! -f weights/best.onnx ]; then
   yolo export model=weights/best.pt format=onnx imgsz=640 >> "$LOG" 2>&1
 fi
 ls -l weights | tee -a "$LOG"
 [ -f weights/best.onnx ] || { echo "weights/best.onnx 를 만들지 못했습니다. $LOG 를 확인하세요."; exit 1; }
+
+step "2/7 패키지 설치"
+pip install -q grpcio grpcio-tools "paho-mqtt>=2.0" fastapi uvicorn pytest 2>&1 | tail -3 | tee -a "$LOG"
 
 step "3/7 Protobuf·gRPC 코드 생성"
 bash tools/gen_proto.sh 2>&1 | tee -a "$LOG"
