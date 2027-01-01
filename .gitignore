@@ -12,3 +12,4 @@ kaggle.json
 .venv/
 samples/
 stream/out/
+!weights/best.pt
