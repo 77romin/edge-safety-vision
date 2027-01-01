@@ -13,3 +13,4 @@ kaggle.json
 samples/
 stream/out/
 !weights/best.pt
+caps_videos/
