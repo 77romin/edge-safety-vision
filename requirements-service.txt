@@ -1,9 +1,10 @@
-# 런타임 컨테이너용 (docker/Dockerfile). 학습·평가용 패키지는 requirements.txt
-numpy
-onnxruntime
-opencv-python-headless
-grpcio
-grpcio-tools
-paho-mqtt>=2.0
-fastapi
-uvicorn
+# 런타임 컨테이너용 (Dockerfile). 학습·평가용 패키지는 requirements.txt
+# docs/service 의 검증을 통과한 버전으로 고정 (docs/service/pip_freeze.txt)
+numpy==2.6.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+grpcio==1.86.1
+grpcio-tools==1.86.1
+paho-mqtt==2.2.0
+fastapi==0.170.9
+uvicorn==0.58.0

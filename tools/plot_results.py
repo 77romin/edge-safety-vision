@@ -3,6 +3,7 @@
 사용:
     python tools/plot_results.py benchmark --json docs/benchmark.json --out docs/assets/benchmark.png
     python tools/plot_results.py vlm --json docs/vlm_eval.json --out docs/assets/cv_vs_vlm.png
+    python tools/plot_results.py threads --json docs/service/pipeline_sweep.json --out docs/assets/container_threads.png
 
 benchmark.json: optimize/benchmark.py 출력 그대로
 vlm_eval.json 예시 (Day 5에 채움):
@@ -53,6 +54,30 @@ def benchmark(js, out):
     fig.savefig(out, dpi=160)
 
 
+def threads(js, out):
+    """컨테이너 파이프라인의 스레드 설정 비교 (tools/sweep_pipeline.py 출력)."""
+    d = json.loads(Path(js).read_text())
+    rows, chosen = d["rows"], d.get("chosen") or {}
+    names = [(f"default ({str(r['threads'])[8:-1]} threads)" if isinstance(r["threads"], str)
+              else f"{r['threads']} thread" + ("s" if r["threads"] > 1 else "")) + (", spin" if r["spin"] else "")
+             for r in rows]
+    cols = [ACCENT if (r["threads"], r["spin"]) == (chosen.get("threads"), chosen.get("spin")) else MUTED for r in rows]
+    panels = [("fps", "FPS (input is 30, higher is better)", 1),
+              ("latency_ms_p50", "Latency p50 (ms, lower is better)", 1),
+              ("detector_cpu_percent", "CPU cores used (lower is better)", 100)]
+    fig, axes = plt.subplots(1, 3, figsize=(12.5, 0.5 * len(rows) + 1.6), sharey=True)
+    for ax, (key, title, div) in zip(axes, panels):
+        vals = [r[key] / div for r in rows]
+        ax.barh(names, vals, color=cols, height=0.62)
+        style(ax, title)
+        ax.set_xlim(0, max(vals) * 1.18)
+        for i, v in enumerate(vals):
+            ax.text(v, i, f" {v:.1f}", va="center", fontsize=9, color=INK)
+    axes[0].invert_yaxis()
+    fig.tight_layout()
+    fig.savefig(out, dpi=160)
+
+
 def vlm(js, out):
     d = json.loads(Path(js).read_text())
     metrics = ["precision", "recall"]
@@ -73,10 +98,10 @@ def vlm(js, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["benchmark", "vlm"])
+    ap.add_argument("kind", choices=["benchmark", "vlm", "threads"])
     ap.add_argument("--json", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    (benchmark if a.kind == "benchmark" else vlm)(a.json, a.out)
+    {"benchmark": benchmark, "vlm": vlm, "threads": threads}[a.kind](a.json, a.out)
     print("saved:", a.out)

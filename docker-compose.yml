@@ -2,6 +2,7 @@
 #
 #   docker compose up -d --build      →  관제 화면 http://localhost:8000
 #   SAMPLE=/절대/경로/영상.mp4 docker compose up -d     (다른 영상으로 돌릴 때)
+#   CAMERA_CONFIG=./docker/mediamtx.copy.yml SAMPLE=... (1080p H.264로 미리 변환한 영상을 재인코딩 없이 송출. tools/prep_sample.sh)
 #   docker compose down -v            (종료 + 저장된 이벤트 삭제)
 #   포트가 겹치면: API_PORT=8001 MQTT_PORT=1884 GRPC_PORT=50052 docker compose up -d
 #
@@ -36,6 +37,7 @@ services:
       --backend ort --retry 120 --mqtt broker:1883 --camera-id cam1 --out /tmp/esv-out
     environment:
       OPENCV_FFMPEG_CAPTURE_OPTIONS: rtsp_transport;tcp
+      # 추론 스레드 4개, 쉴 때 CPU 양보. 기본값(코어 전부)은 더 느리고 CPU를 4배 쓴다 (docs/experiments.md E09)
       ORT_THREADS: ${ORT_THREADS:-4}
       ORT_SPIN: ${ORT_SPIN:-0}
     depends_on: [broker, camera]
