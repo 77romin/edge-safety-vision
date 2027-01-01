@@ -25,19 +25,45 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-PROMPT = (
-    "Look at the person at the center of this image. Is this person wearing a hard hat "
-    "(a rigid plastic safety helmet)? A baseball cap, cloth hat, turban, hood, or bare head is NOT a hard hat. "
-    'Answer with JSON only: {"headwear": "hard_hat" | "cap_or_hat" | "bare_head" | "unclear", "reason": "<max 12 words>"}'
-)
+PROMPTS = {
+    # v1: JSON 선택지 형식. 3B 모델이 첫 선택지(hard_hat)를 그대로 베끼는 문제가 확인됨 (E07)
+    "json_enum": (
+        "Look at the person at the center of this image. Is this person wearing a hard hat "
+        "(a rigid plastic safety helmet)? A baseball cap, cloth hat, turban, hood, or bare head is NOT a hard hat. "
+        'Answer with JSON only: {"headwear": "hard_hat" | "cap_or_hat" | "bare_head" | "unclear", "reason": "<max 12 words>"}'),
+    "yesno": (
+        "Is the person at the center of this image wearing a hard hat (a rigid safety helmet)? "
+        "A cap, a cloth hat or a bare head does not count. Answer with one word: yes or no."),
+    "oneword": (
+        "What is on the head of the person at the center of this image? "
+        "Answer with exactly one word from this list: hair, cap, helmet, other."),
+    "open": "What is on this person's head? Answer in one short sentence.",
+}
 NOT_HELMET = {"cap_or_hat", "bare_head"}
 
 
-def ask(url, model, img_path, timeout=120):
+def parse_any(pid, text):
+    """프롬프트별 응답을 공통 라벨(hard_hat / cap_or_hat / bare_head / unclear)로 바꾼다."""
+    if pid == "json_enum":
+        return parse(text)
+    t = text.strip().lower()
+    if pid == "yesno":
+        return ("hard_hat" if t.startswith("yes") else "bare_head" if t.startswith("no") else "unclear"), text[:120]
+    if pid == "oneword":
+        w = re.sub(r"[^a-z]", "", t.split()[0]) if t.split() else ""
+        return {"helmet": "hard_hat", "cap": "cap_or_hat", "hair": "bare_head"}.get(w, "unclear"), text[:120]
+    if "hard hat" in t or "helmet" in t or "hardhat" in t:
+        return "hard_hat", text[:120]
+    if re.search(r"\b(cap|hat|beanie|turban|hood|scarf)\b", t):
+        return "cap_or_hat", text[:120]
+    return "bare_head", text[:120]
+
+
+def ask(url, model, img_path, prompt, timeout=120):
     b64 = base64.b64encode(Path(img_path).read_bytes()).decode()
     body = {"model": model, "temperature": 0, "max_tokens": 60, "messages": [{"role": "user", "content": [
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-        {"type": "text", "text": PROMPT}]}]}
+        {"type": "text", "text": prompt}]}]}
     req = urllib.request.Request(f"{url}/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     t0 = time.perf_counter()
@@ -89,6 +115,7 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--helmet-review", type=float, default=0.80, help="CV+VLM 규칙에서 재확인할 helmet conf 상한")
+    ap.add_argument("--prompt-id", default="json_enum", choices=list(PROMPTS))
     ap.add_argument("--mock", type=float, default=None, help="VLM 대신 정답을 이 확률로 맞히는 가짜 응답 (로직 점검용)")
     a = ap.parse_args()
 
@@ -102,10 +129,10 @@ def main():
 
     def work(c):
         try:
-            text, ms = mock_answer(c, a.mock, rng) if a.mock is not None else ask(a.url, a.model, cdir / "crops" / c["crop"])
+            text, ms = mock_answer(c, a.mock, rng) if a.mock is not None else ask(a.url, a.model, cdir / "crops" / c["crop"], PROMPTS[a.prompt_id])
         except Exception as e:  # 서버 오류는 unclear로 두고 계속
             text, ms = json.dumps({"headwear": "unclear", "reason": f"error {type(e).__name__}"}), 0.0
-        hw, why = parse(text)
+        hw, why = parse(text) if a.mock is not None else parse_any(a.prompt_id, text)
         return {**c, "vlm": hw, "reason": why, "vlm_ms": round(ms, 1)}
 
     t0 = time.time()
@@ -128,7 +155,7 @@ def main():
     lat = sorted(r["vlm_ms"] for r in res if r["vlm_ms"] > 0)
     helmet_cases = [r for r in res if r["kind"] == "helmet" and r["conf"] < a.helmet_review]
     summary = {
-        "model": a.model if a.mock is None else f"mock({a.mock})", "cases": len(res), "gt_head_total": total,
+        "model": a.model if a.mock is None else f"mock({a.mock})", "prompt_id": a.prompt_id, "cases": len(res), "gt_head_total": total,
         "cv_only": cv_only, "cv_vlm_filter_only": filt, "cv_vlm": full,
         "vlm_accuracy": round(ok / len(judged), 4) if judged else None,
         "vlm_unclear": sum(r["vlm"] == "unclear" for r in res),
