@@ -5,6 +5,7 @@
 실제로 같은지는 tools/check_parity.py로 확인한다.
 """
 import ast
+import os
 import time
 from pathlib import Path
 
@@ -14,6 +15,9 @@ import numpy as np
 DEFAULT_NAMES = {0: "helmet", 1: "head"}
 DEFAULT_CONF = {"head": 0.10, "helmet": 0.25}  # E03에서 정한 운영 임계값
 MAX_WH = 7680  # 클래스별 NMS용 좌표 오프셋
+# ultralytics 8.4의 predict 기본값과 맞춘다 (val은 IoU 0.7, 300개를 쓴다)
+PREDICT_IOU = 0.5
+PREDICT_MAX_DET = 1000
 
 
 def letterbox(img, size=(640, 640), pad=114):
@@ -47,7 +51,7 @@ def nms(boxes, scores, iou_thres):
     return np.array(keep, dtype=int)
 
 
-def postprocess(out, conf_min, iou_thres=0.7, max_det=300):
+def postprocess(out, conf_min, iou_thres=PREDICT_IOU, max_det=PREDICT_MAX_DET):
     """모델 출력 (1, 4+클래스 수, N) → (박스 xyxy, 점수, 클래스 번호). 좌표는 모델 입력(640) 기준."""
     p = out[0]
     if p.shape[0] < p.shape[1]:  # (4+nc, N) → (N, 4+nc)
@@ -79,12 +83,20 @@ def scale_boxes(boxes, size, orig_shape):
 
 
 class Detector:
-    def __init__(self, weights, conf=None, iou=0.7, providers=None, threads=0):
+    def __init__(self, weights, conf=None, iou=PREDICT_IOU, providers=None, threads=None, spin=None):
+        """threads: 추론에 쓸 CPU 스레드 수 (0이면 ONNX Runtime 기본값 = 코어 전부). 안 주면 환경 변수 ORT_THREADS.
+        spin: 일이 없을 때도 스레드가 CPU를 쥐고 기다릴지. 안 주면 환경 변수 ORT_SPIN (기본 1 = ONNX Runtime 기본 동작).
+        코어를 나눠 쓰는 환경(컨테이너, 엣지 장치)에서는 스레드 수를 제한해야 한다. 근거는 docs/experiments.md E09."""
         import onnxruntime as ort
 
+        threads = int(os.getenv("ORT_THREADS", "0")) if threads is None else threads
+        spin = os.getenv("ORT_SPIN", "1") != "0" if spin is None else spin
         so = ort.SessionOptions()
-        if threads:
+        if threads > 0:
             so.intra_op_num_threads = threads
+        if not spin:
+            so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.threads, self.spin = threads, spin
         avail = ort.get_available_providers()
         self.providers = providers or [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
         self.sess = ort.InferenceSession(str(weights), sess_options=so, providers=self.providers)

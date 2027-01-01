@@ -25,7 +25,7 @@ services:
   camera:          # 가짜 CCTV: 샘플 영상을 RTSP로 반복 송출
     image: bluenviron/mediamtx:latest-ffmpeg
     volumes:
-      - ./docker/mediamtx.yml:/mediamtx.yml:ro
+      - ${CAMERA_CONFIG:-./docker/mediamtx.yml}:/mediamtx.yml:ro
       - ${SAMPLE:-./samples/site1.mp4}:/samples/demo.mp4:ro
     restart: unless-stopped
 
@@ -36,11 +36,16 @@ services:
       --backend ort --retry 120 --mqtt broker:1883 --camera-id cam1 --out /tmp/esv-out
     environment:
       OPENCV_FFMPEG_CAPTURE_OPTIONS: rtsp_transport;tcp
+      ORT_THREADS: ${ORT_THREADS:-4}
+      ORT_SPIN: ${ORT_SPIN:-0}
     depends_on: [broker, camera]
 
   inference:       # gRPC 추론 서버
     <<: *app
     command: python service/grpc_server.py --weights weights/best.onnx --port 50051
+    environment:
+      ORT_THREADS: ${ORT_THREADS:-4}
+      ORT_SPIN: ${ORT_SPIN:-0}
     ports:
       - "${GRPC_PORT:-50051}:50051"
 

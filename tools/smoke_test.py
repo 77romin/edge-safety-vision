@@ -110,12 +110,15 @@ def main():
     check("MQTT로 보낸 이벤트(Protobuf)가 API에서 조회된다", delivered)
 
     def dedupe():
-        before = get("/health")["events"]
+        # 검사용 카메라(selftest)의 이벤트만 센다. 전체 건수로 세면 그 사이 도착한 실제 이벤트가 섞인다
+        def count():
+            return len(get("/api/events?camera_id=selftest&limit=200"))
+        before = count()
         publish("esv/selftest/event", payload1)
         publish("esv/selftest/event", payload1)
         time.sleep(2)
-        after = get("/health")["events"]
-        return after == before, f"같은 이벤트 2번 더 발행: 저장 건수 {before} → {after}"
+        after = count()
+        return after == before, f"같은 이벤트 2번 더 발행: selftest 저장 건수 {before} → {after}"
     check("같은 이벤트를 다시 받아도 한 번만 저장한다", dedupe)
 
     def snapshot():

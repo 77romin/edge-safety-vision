@@ -1,0 +1,6 @@
+{
+  "source": "GET http://localhost:8000/api/cameras (2027-01-01T16:38:40Z, 기동 약 6분 뒤, 옮겨 적음)",
+  "camera_id": "cam1", "online": true, "model": "best.onnx",
+  "fps": 11.3, "latency_ms_p50": 106.2, "processed_frames": 4291, "events": 7, "reconnects": 0,
+  "ts_ms": 1798821520208
+}
