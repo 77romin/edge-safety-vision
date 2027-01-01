@@ -1,0 +1,66 @@
+# 전체 시스템을 한 번에 띄운다.
+#
+#   docker compose up -d --build      →  관제 화면 http://localhost:8000
+#   SAMPLE=/절대/경로/영상.mp4 docker compose up -d     (다른 영상으로 돌릴 때)
+#   docker compose down -v            (종료 + 저장된 이벤트 삭제)
+#   포트가 겹치면: API_PORT=8001 MQTT_PORT=1884 GRPC_PORT=50052 docker compose up -d
+#
+#   camera ──RTSP──▶ detector ──MQTT(Protobuf)──▶ broker ──▶ api ──▶ 관제 화면 · REST
+#                                                            └─gRPC──▶ inference
+
+x-app: &app
+  build: .
+  image: edge-safety-vision:local
+  restart: unless-stopped
+
+services:
+  broker:          # MQTT 브로커
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    restart: unless-stopped
+
+  camera:          # 가짜 CCTV: 샘플 영상을 RTSP로 반복 송출
+    image: bluenviron/mediamtx:latest-ffmpeg
+    volumes:
+      - ./docker/mediamtx.yml:/mediamtx.yml:ro
+      - ${SAMPLE:-./samples/site1.mp4}:/samples/demo.mp4:ro
+    restart: unless-stopped
+
+  detector:        # 엣지 장치 역할: RTSP 수신 → 탐지 → 이벤트를 MQTT로 발행
+    <<: *app
+    command: >-
+      python stream/run.py --source rtsp://camera:8554/cam1 --weights weights/best.onnx
+      --backend ort --retry 120 --mqtt broker:1883 --camera-id cam1 --out /tmp/esv-out
+    environment:
+      OPENCV_FFMPEG_CAPTURE_OPTIONS: rtsp_transport;tcp
+    depends_on: [broker, camera]
+
+  inference:       # gRPC 추론 서버
+    <<: *app
+    command: python service/grpc_server.py --weights weights/best.onnx --port 50051
+    ports:
+      - "${GRPC_PORT:-50051}:50051"
+
+  api:             # 서버 역할: MQTT 구독 → 저장 → REST · 관제 화면
+    <<: *app
+    command: uvicorn api:app --app-dir service --host 0.0.0.0 --port 8000
+    environment:
+      MQTT_HOST: broker
+      GRPC_TARGET: inference:50051
+      DB_PATH: /data/events.db
+    volumes:
+      - esv-data:/data
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on: [broker, inference]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  esv-data:

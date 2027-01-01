@@ -1,0 +1,18 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 런타임 코드(탐지기 전처리·후처리, 추적, 저장소)만 검사한다. 실제 가중치 대신 tests/fake_onnx.py 의 가짜 모델을 쓴다
+      - run: pip install numpy onnxruntime opencv-python-headless pytest
+      - run: pytest -q tests

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>edge-safety-vision 관제</title>
+<style>
+  :root { --bg:#0f1318; --panel:#171d25; --line:#263040; --text:#e6ebf2; --dim:#8b98ab; --red:#ff5a52; --green:#3ecf7a; --amber:#f2b84b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system, "Pretendard", "Apple SD Gothic Neo", "Segoe UI", sans-serif; }
+  header { display:flex; align-items:baseline; gap:16px; padding:18px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; font-weight:650; letter-spacing:-0.01em; }
+  header .sub { color:var(--dim); font-size:13px; }
+  header a { color:var(--dim); font-size:13px; margin-left:auto; }
+  main { padding:20px 24px 48px; max-width:1400px; margin:0 auto; }
+  h2 { font-size:13px; font-weight:600; color:var(--dim); margin:0 0 10px; }
+  #cameras { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:26px; }
+  .cam { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-width:220px; }
+  .cam .name { font-weight:600; display:flex; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); flex:none; }
+  .dot.on { background:var(--green); box-shadow:0 0 0 3px rgba(62,207,122,.18); }
+  .dot.off { background:var(--red); }
+  .cam .stats { color:var(--dim); font-size:13px; margin-top:4px; font-variant-numeric:tabular-nums; }
+  #events { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; }
+  .ev { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .ev.new { border-color:var(--red); animation:flash 1.6s ease-out; }
+  @keyframes flash { from { box-shadow:0 0 0 4px rgba(255,90,82,.45); } to { box-shadow:0 0 0 0 rgba(255,90,82,0); } }
+  .ev img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; background:#0b0e12; }
+  .ev .body { padding:10px 14px 12px; }
+  .ev .title { font-weight:600; color:var(--red); }
+  .ev .meta { color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums; }
+  .empty { color:var(--dim); padding:28px 0; }
+  .warn { color:var(--amber); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>edge-safety-vision 관제</h1>
+  <span class="sub" id="summary">연결 중…</span>
+  <a href="/docs">API 문서</a>
+</header>
+<main>
+  <h2>카메라</h2>
+  <div id="cameras"><div class="empty">상태를 보낸 카메라가 아직 없습니다.</div></div>
+  <h2>안전모 미착용 알림 (최근 30건)</h2>
+  <div id="events"><div class="empty">아직 알림이 없습니다.</div></div>
+</main>
+<script>
+const seen = new Set();
+let first = true;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;   // 받은 문자열은 항상 글자로만 넣는다
+  return e;
+}
+function fmtTime(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function renderCameras(cams) {
+  const box = document.getElementById("cameras");
+  if (!cams.length) return;
+  box.replaceChildren(...cams.map(c => {
+    const card = el("div", "cam"), name = el("div", "name");
+    name.append(el("span", "dot " + (c.online ? "on" : "off")), el("span", "", c.camera_id), el("span", "meta", c.online ? "" : "· 응답 없음"));
+    const stats = c.online
+      ? `${c.fps ?? "-"} FPS · 지연 ${c.latency_ms_p50 ?? "-"} ms · 알림 ${c.events ?? 0}건`
+      : `마지막 상태 ${Math.round(c.seconds_since_update)}초 전`;
+    card.append(name, el("div", "stats", stats));
+    if (c.reconnects) card.append(el("div", "warn", `스트림 재연결 ${c.reconnects}회`));
+    return card;
+  }));
+}
+function renderEvents(events) {
+  const box = document.getElementById("events");
+  if (!events.length) return;
+  box.replaceChildren(...events.map(ev => {
+    const card = el("div", "ev" + (!first && !seen.has(ev.event_id) ? " new" : ""));
+    if (ev.has_snapshot) {
+      const img = el("img");
+      img.loading = "lazy";
+      img.alt = "알림 순간 화면";
+      img.src = `/api/events/${encodeURIComponent(ev.event_id)}/snapshot`;
+      card.append(img);
+    }
+    const body = el("div", "body");
+    body.append(
+      el("div", "title", `미착용 ${ev.no_helmet_count}명`),
+      el("div", "meta", `${fmtTime(ev.timestamp_ms)} · ${ev.camera_id}`),
+      el("div", "meta", `판정 지연 ${ev.latency_ms ?? "-"} ms` + (ev.track_ids.length ? ` · 추적 번호 ${ev.track_ids.join(", ")}` : "")));
+    card.append(body);
+    seen.add(ev.event_id);
+    return card;
+  }));
+}
+async function tick() {
+  const summary = document.getElementById("summary");
+  try {
+    const [health, cams, events] = await Promise.all(
+      ["/health", "/api/cameras", "/api/events?limit=30"].map(u => fetch(u).then(r => r.json())));
+    summary.textContent = `브로커 ${health.mqtt_connected ? "연결됨" : "끊김"} · 저장된 알림 ${health.events}건`;
+    renderCameras(cams);
+    renderEvents(events);
+    first = false;   // 처음 불러온 목록은 강조하지 않고, 그 뒤에 새로 온 알림만 강조한다
+  } catch (e) {
+    summary.textContent = "서버에 연결할 수 없습니다";
+  }
+}
+tick();
+setInterval(tick, 2000);
+</script>
+</body>
+</html>

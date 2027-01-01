@@ -1,0 +1,19 @@
+# 이미지에 필요한 것만 남긴다 (proto, service, stream, tools/gen_proto.sh, weights/best.onnx)
+.git
+.venv
+runs
+datasets
+samples
+caps_videos
+docs
+notebooks
+data
+train
+optimize
+vlm
+tests
+**/__pycache__
+*.pt
+*.engine
+*.db
+stream/out

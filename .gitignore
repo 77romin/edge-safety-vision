@@ -14,3 +14,10 @@ samples/
 stream/out/
 !weights/best.pt
 caps_videos/
+!weights/best.onnx
+service/esv_pb2.py
+service/esv_pb2_grpc.py
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache/

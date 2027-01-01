@@ -1,0 +1,64 @@
+// edge-safety-vision 메시지 규격.
+// 이 파일 하나가 (1) gRPC 추론 API와 (2) MQTT에 싣는 이벤트의 형식을 함께 정한다.
+// 파이썬 코드 생성: bash tools/gen_proto.sh  → service/esv_pb2.py, service/esv_pb2_grpc.py
+syntax = "proto3";
+
+package esv.v1;
+
+// 탐지 박스 하나. 좌표는 요청으로 받은 이미지의 픽셀 기준 (왼쪽 위가 0, 0).
+message Detection {
+  string label = 1;       // "helmet"(착용) 또는 "head"(미착용)
+  float confidence = 2;
+  float x1 = 3;
+  float y1 = 4;
+  float x2 = 5;
+  float y2 = 6;
+}
+
+// ---------- gRPC: 추론 서비스 ----------
+
+message DetectRequest {
+  bytes image = 1;        // JPEG 또는 PNG로 인코딩된 이미지
+  string camera_id = 2;
+  uint64 frame_seq = 3;   // 응답에 그대로 돌려준다 (스트리밍에서 요청과 응답을 짝짓는 용도)
+}
+
+message DetectResponse {
+  repeated Detection detections = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  float decode_ms = 4;    // 이미지 디코딩 시간
+  float infer_ms = 5;     // 전처리 + 모델 추론 + 후처리 시간
+  uint64 frame_seq = 6;
+  string model = 7;
+}
+
+service Inference {
+  // 이미지 한 장을 보내고 결과 하나를 받는다.
+  rpc Detect(DetectRequest) returns (DetectResponse);
+  // 연결 하나로 프레임을 계속 보내고 결과를 계속 받는다 (영상용).
+  rpc DetectStream(stream DetectRequest) returns (stream DetectResponse);
+}
+
+// ---------- MQTT: 엣지 → 서버 이벤트 ----------
+// 토픽: esv/<camera_id>/event   (QoS 1. 같은 메시지가 두 번 올 수 있으므로 event_id로 중복을 거른다)
+
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_NO_HELMET = 1;
+}
+
+message SafetyEvent {
+  string event_id = 1;            // "<camera_id>-<판정 시각 ms>-<일련번호>"
+  string camera_id = 2;
+  int64 timestamp_ms = 3;         // 판정 시각 (epoch ms)
+  EventKind kind = 4;
+  uint32 no_helmet_count = 5;     // 그 프레임의 미착용자 수
+  repeated uint32 track_ids = 6;  // 이번에 알리는 사람(트랙) 번호
+  float latency_ms = 7;           // 프레임 수신부터 판정까지
+  repeated Detection detections = 8;
+  uint32 frame_width = 9;
+  uint32 frame_height = 10;
+  bytes snapshot_jpeg = 11;       // 이벤트 순간 화면 (박스 포함, 가로 960px 이하)
+  string model = 12;
+}

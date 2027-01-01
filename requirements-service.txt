@@ -1,0 +1,9 @@
+# 런타임 컨테이너용 (docker/Dockerfile). 학습·평가용 패키지는 requirements.txt
+numpy
+onnxruntime
+opencv-python-headless
+grpcio
+grpcio-tools
+paho-mqtt>=2.0
+fastapi
+uvicorn
