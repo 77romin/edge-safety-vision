@@ -32,12 +32,29 @@ def iou(a, b):
     return inter / u if u > 0 else 0.0
 
 
-def merge_boxes(dets, thr=0.5):
-    """helmet·head가 같은 머리에 겹쳐 나온 경우 하나만 남긴다 (conf 높은 쪽)."""
+def contained(a, b):
+    """a가 b 안에 얼마나 들어가 있는가 (a 면적 대비 겹친 비율)."""
+    x1, y1, x2, y2 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    area = (a[2] - a[0]) * (a[3] - a[1])
+    return inter / area if area > 0 else 0.0
+
+
+def merge_boxes(dets, thr=0.5, strong=0.5):
+    """자동 라벨의 잡음을 줄이는 규칙.
+
+    1) helmet·head가 같은 머리에 겹쳐 나오면 conf 높은 쪽 하나만 남긴다
+    2) 프레임에서 conf가 가장 높은 박스는 항상 남기고, 나머지는 conf >= strong일 때만 남긴다
+       (바퀴의 빛 반사, 기계 버튼 같은 낮은 conf 오탐을 머리로 라벨링하지 않기 위해)
+    3) 이미 남긴 박스 안에 70% 이상 들어가는 박스는 버린다 (얼굴 안의 귀 같은 부분 탐지)
+    """
     keep = []
-    for d in sorted(dets, key=lambda x: -x[2]):
-        if all(iou(d[1], k[1]) < thr for k in keep):
-            keep.append(d)
+    for i, d in enumerate(sorted(dets, key=lambda x: -x[2])):
+        if i > 0 and d[2] < strong:
+            continue
+        if any(iou(d[1], k[1]) >= thr or contained(d[1], k[1]) >= 0.7 or contained(k[1], d[1]) >= 0.7 for k in keep):
+            continue
+        keep.append(d)
     return keep
 
 
@@ -51,6 +68,7 @@ def main():
     ap.add_argument("--every", type=float, default=0.5, help="몇 초마다 한 프레임을 뽑을지")
     ap.add_argument("--conf", type=float, default=0.15)
     ap.add_argument("--width", type=int, default=1280, help="저장할 프레임 폭")
+    ap.add_argument("--holdout", default="", help="학습에 넣지 않을 영상 (파일명 일부, 쉼표로 구분). 전후 비교용으로 남긴다")
     ap.add_argument("--min-box", type=int, default=12, help="이보다 작은 박스(px)는 버린다")
     a = ap.parse_args()
 
@@ -67,7 +85,11 @@ def main():
     model = YOLO(a.weights)
     names = model.names
     total_f = total_b = total_flip = 0
+    hold = [h for h in a.holdout.split(",") if h]
     for v in sorted(p for p in Path(a.videos).expanduser().iterdir() if p.suffix.lower() in VID):
+        if any(h in v.name for h in hold):
+            print(f"{v.name}: 학습 제외 (비교용)")
+            continue
         cap = cv2.VideoCapture(str(v))
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         step, i, nf, nb, nflip = max(1, int(fps * a.every)), 0, 0, 0, 0
