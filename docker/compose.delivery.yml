@@ -1,0 +1,10 @@
+# tools/delivery_test.py 전용 덮어쓰기. 평소 실행에는 쓰지 않는다.
+# 브로커 설정 파일을 바꿔 끼우고(MOSQUITTO_CONF), 브로커 데이터 폴더를 이름 있는 볼륨으로 둔다.
+services:
+  broker:
+    volumes:
+      - ${MOSQUITTO_CONF:?tools/delivery_test.py 가 정한다}:/mosquitto/config/mosquitto.conf:ro
+      - esv-broker:/mosquitto/data
+
+volumes:
+  esv-broker:
