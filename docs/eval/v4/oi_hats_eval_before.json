@@ -1,0 +1,24 @@
+[
+  {
+    "weights": "weights/best.pt",
+    "images": 195,
+    "hats": 338,
+    "helmet": 199,
+    "head": 35,
+    "none": 104,
+    "helmet_ratio_of_found": 0.8504,
+    "helmet_conf": 0.25,
+    "head_conf": 0.1
+  },
+  {
+    "weights": "runs/y11n_hardhat3/weights/best.pt",
+    "images": 195,
+    "hats": 338,
+    "helmet": 164,
+    "head": 87,
+    "none": 87,
+    "helmet_ratio_of_found": 0.6534,
+    "helmet_conf": 0.25,
+    "head_conf": 0.1
+  }
+]
