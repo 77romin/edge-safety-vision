@@ -23,7 +23,7 @@ ultralytics 기본 평가 기준. 운영 임계값에서의 수치는 아래 표
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threshold-dark.png">
-  <img src="assets/chart_threshold.png" alt="Missed no-helmet heads and false alarms by threshold" width="100%">
+  <img src="assets/chart_threshold.png" alt="False negatives and false positives by no-helmet threshold, exploratory sweep on 500 test images, boxes before tracking" width="100%">
 </picture>
 
 | head conf | Recall | 오탐 | 놓침 |
@@ -97,7 +97,7 @@ CPU만으로 61 FPS. 카메라 1대(15~30 FPS)는 GPU 없이도 실시간 처리
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threads-dark.png">
-  <img src="assets/chart_threads.png" alt="Container pipeline by thread setting" width="100%">
+  <img src="assets/chart_threads.png" alt="Container pipeline throughput, latency and CPU by thread setting, Docker for macOS with 12 vCPUs, pre-encoded 1080p 30 FPS H.264" width="100%">
 </picture>
 
 처음 컨테이너로 띄웠을 때 탐지기는 CPU 10.6코어를 쓰고도 11.3 FPS였다 (직접 실행하면 28 FPS). 원인은 두 가지였다. 추론 엔진(ONNX Runtime)의 기본값은 코어 수만큼 스레드를 만들고, 스레드가 일이 없을 때도 CPU를 쥔 채 기다린다. 그리고 같은 VM에서 가짜 카메라가 4K 영상을 재인코딩하고 있었다. 카메라 부하를 없앤 뒤에도 기본값으로는 19.4 FPS에 그쳤다.
@@ -109,7 +109,8 @@ CPU만으로 61 FPS. 카메라 1대(15~30 FPS)는 GPU 없이도 실시간 처리
 
 - 스레드 1·2·4·6·8개를 각각 띄워 재고, 미리 정한 규칙(FPS가 최고치의 97% 이상인 것 중 CPU가 가장 낮은 것)으로 골랐다
 - 4스레드의 프레임당 처리 시간이 프레임 간격(33 ms)과 거의 같아 여유가 없다
-- 같은 Mac에서 직접 실행하면 스레드 1개로도 17 ms인데, 컨테이너(리눅스 VM) 안에서는 72 ms가 걸린다. 원인은 확인하지 못했다. 이 표는 Mac의 Docker에서 돌리는 시연에만 해당하고, 실제 리눅스 엣지 장치의 성능을 말해 주지 않는다
+- 위 표와 그래프의 지연은 RTSP 프레임 수신부터 탐지 완료까지의 p50이다 (1스레드는 90.9 ms). CPU는 탐지기 컨테이너의 `docker stats` 3회 평균이고, 영상은 1080p·30 FPS로 미리 인코딩한 H.264다
+- 추론만 따로 잰 단일 프레임 벤치마크(`tools/bench_threads.py`)는 다른 실험이다. 스레드 1개의 탐지기 호출 p50은 Mac에서 직접 실행할 때 17.45 ms, 컨테이너(리눅스 VM) 안에서 72.20 ms였다. 환경 사이에 차이가 나는 원인은 확인하지 못했다. 이 표는 Mac의 Docker에서 돌리는 시연에만 해당하고, 실제 리눅스 엣지 장치의 성능을 말해 주지 않는다
 - 설정마다 30초씩 한 번 잰 값이다 ([E09](experiments.md))
 
 ## 추론을 서버로 떼어 내면 얼마를 더 내는가 (gRPC)
@@ -154,7 +155,7 @@ CPU만으로 61 FPS. 카메라 1대(15~30 FPS)는 GPU 없이도 실시간 처리
 
 **일반 모자 오인.** 안전모가 없는 영상 6개에서 0.5초 간격으로 추출한 139프레임의 머리 박스 180개 중 157개(87.2%)를 착용으로 판정했다. 같은 사람의 반복 관측과 맨머리도 포함된다.
 
-- 착용으로 판정되면 알람이 울리지 않는다. 즉 **모자를 쓴 미착용자를 놓친다**
+- 착용으로 판정되면 알림 이벤트가 만들어지지 않는다. 즉 **모자를 쓴 미착용자를 놓친다**
 - 확신이 높아서 임계값으로는 걸러지지 않는다 ([위 표](#미착용head-임계값-놓침과-오탐의-교환)의 '착용 오인'이 임계값과 무관한 이유)
 - 테스트셋 지표(mAP50 0.92)로는 보이지 않았다. 테스트셋에도 모자 쓴 사람이 드물기 때문으로 보인다
 

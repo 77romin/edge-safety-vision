@@ -24,7 +24,7 @@
 エッジで監視映像を解析し、ヘルメット未着用者を追跡して重複通知を減らす。学習から配備までの測定結果と未解決の課題をまとめた。
 
 <p align="center">
-  <img src="assets/hero.gif" width="860" alt="リアルタイム検出の画面。ヘルメットをかぶった作業員は緑の枠、帽子だけの作業員は赤の枠で表示され、画面上部のバーが赤くなってアラートが鳴る">
+  <img src="assets/hero.gif" width="860" alt="ローカルのMP4を処理したデモ画面。ヘルメットをかぶった作業員は緑の枠、帽子だけの作業員は赤の枠で表示され、アラートイベントが発生すると画面上部のバーが赤くなる">
 </p>
 
 デモはMac miniのCPUでローカルの1080p MP4を処理したもの（27.9 FPS）。緑は着用、赤は未着用。左の作業員の帽子をヘルメットと誤認するフレームもある。RTSPは別途測定した。 [MP4](assets/src/hero_summary.json) · [RTSP](stream/site1_track/summary.json)
@@ -45,7 +45,7 @@
 
 - 韓国の調査対象労災事故の死亡者は2024年の589人から2025年に605人に増え、うち建設業は286人だった。 [暫定統計 · 2026-03](https://eiec.kdi.re.kr/policy/materialView.do?num=278730)
 - **監視カメラはあっても、人がすべてを見ることはできない。** 監視員1人あたりの適正なモニタリング台数は50台とされるが、実際には1人が数百台を担当する例がある。（韓国のスマートシティ優秀技術資料） [Smart City Korea](https://smartcity.go.kr/2024/12/13/지능형선별관제시스템/)
-- **単一ルールのアラームは信頼を失う（仮説）。** 「ヘルメットなし」だけで警報を鳴らすと、休憩エリアの未着用者も同じようにアラームになる。誤報が積み重なると監視員はアラームに鈍くなり、本当の危険を見逃す。
+- **単一ルールのアラームは信頼を失う（仮説）。** 「ヘルメットなし」だけでアラートを出すと、休憩エリアの未着用者も同じようにアラームになる。誤報が積み重なると監視員はアラームに鈍くなり、本当の危険を見逃す。
 
 だから、このプロジェクトの問いは「検出をより良くすること」ではなく、**「監視員が信頼して見られるアラームを作ること」** だ。最初に立てた3つの成功基準と、これまでの結果は次のとおり。
 
@@ -61,7 +61,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.png">
-  <img src="assets/architecture.png" alt="アーキテクチャ：監視カメラがRTSPで送った映像を、エッジデバイスの検出器コンテナがOpenCVで受け取り、ONNX Runtime上のYOLO11nで推論し、追跡とアラートルールを通ったイベントをMQTTとProtobufでMosquittoブローカーに送る。FastAPIサーバーが受け取ってSQLiteに保存し、監視員のブラウザに表示する。モデルはUltralytics YOLOで学習してONNXにエクスポートし、TensorRT FP16はT4で測定した" width="100%">
+  <img src="assets/architecture.png" alt="アーキテクチャ：監視カメラがRTSPで送った映像を、エッジデバイスの検出器コンテナがOpenCVで受け取り、ONNX Runtime上のYOLO11nで推論し、IoU追跡とアラートルール（トラックごとに60秒の再通知間隔）を通ったイベントをMQTTでMosquittoブローカーに送る。イベントはProtobuf・QoS 1、状態報告はJSON・QoS 0。FastAPIサーバーが受け取ってSQLiteに保存し、監視員のブラウザに表示する。gRPC推論サーバーは別のリクエスト用。モデルはUltralytics YOLOで学習してONNX（opset 18）にエクスポートし、TensorRT FP16はT4で測定した" width="100%">
 </picture>
 
 青い実線はフレームがアラートになって監視員に届くまでの経路、灰色の実線はサーバー内部の呼び出し、点線はオフライン作業（学習、エクスポート、測定）だ。
@@ -76,10 +76,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_pipeline-dark.png">
-  <img src="assets/design_pipeline.png" alt="RTSP → YOLO11n (640×640) → head ≥ 0.10 / helmet ≥ 0.25 → IoU ≥ 0.3 → トラックごとに累計5回" width="100%">
+  <img src="assets/design_pipeline.png" alt="5つの段階：受信（RTSP、最新フレームだけを残し遅れたフレームは捨てる）→ 検出（640×640に合わせてYOLO11n、ONNX Runtime）→ しきい値（未着用0.10、着用0.25）→ 追跡（IoU 0.3以上で対応付け、3秒を超えて見失うと終了）→ 通知（トラックごとに累計5回、同じトラックは60秒間隔）" width="100%">
 </picture>
 
-実際のフレーム1枚が段階ごとにどう変わるかを見ると次のようになる（`tools/readme_steps.py` が生成した図）。
+実際のフレーム1枚が段階ごとにどう変わるかを見ると次のようになる（`tools/readme_steps.py` が `site1_1080p.mp4` の frame index 7 から生成した図）。
 
 <table>
   <tr>
@@ -87,30 +87,30 @@
     <td width="50%" align="center"><img src="assets/steps/2_model_input.jpg" width="56%" alt="640x640のモデル入力"><br><b>② モデル入力</b> · 縦横比を保って640×640、余白は灰色</td>
   </tr>
   <tr>
-    <td align="center"><img src="assets/steps/3_model_output.jpg" width="100%" alt="モデルが出した候補の枠7個"><br><b>③ モデルが出した候補7個</b> · まだ判定前</td>
-    <td align="center"><img src="assets/steps/4_decision.jpg" width="100%" alt="しきい値と追跡を経た最終判定"><br><b>④ 判定</b> · 6個が通過、未着用1人でアラート</td>
+    <td align="center"><img src="assets/steps/3_model_output.jpg" width="100%" alt="confidence 0.05超とNMSを通った候補の枠7個"><br><b>③ 候補の枠7個</b> · confidence 0.05超、NMS適用後</td>
+    <td align="center"><img src="assets/steps/4_decision.jpg" width="100%" alt="しきい値と追跡を経た最終判定"><br><b>④ 判定</b> · 6個が通過（helmet 5、head 1）、未着用トラック1本でアラートイベント</td>
   </tr>
 </table>
 
-③で右側の `helmet 0.11` の候補は着用のしきい値（0.25）に届かず、④で外れる。左の人は `head`（未着用）0.61として残り、5回目に映ったこのフレームでアラートが鳴る。未着用のしきい値を0.10と低くしたのは、見逃すほうが誤検出より高くつくからだ。
+③で右側の `helmet 0.11` の候補は着用のしきい値（0.25）に届かず、④で外れる。左の人は `head`（未着用）0.61として残り、このトラックが5回目に検出されたこのフレームで最初のアラートイベントが発生する。未着用のしきい値を0.10と低くしたのは、見逃すほうが誤検出より高くつくからだ。
 
 ### 2. いつ知らせるか
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_lifecycle-dark.png">
-  <img src="assets/design_lifecycle.png" alt="固定カメラと緩やかな動きを想定。IoU 0.3以上で未着用の検出枠を対応付け、同一トラックで累計5回検出すると通知する。連続である必要はない。60秒後に再通知でき、3秒を超えて見失うと追跡が終了するため、同じ人でも新規通知が発生し得る。" width="100%">
+  <img src="assets/design_lifecycle.png" alt="状態遷移：新しい未着用の枠がトラックの候補になる（累計1〜4回）。5回目の検出で通知済みになり、イベントを送る。最後の通知から60秒以上たって再び検出されると再通知する。3秒を超えて見失うとトラックを削除する" width="100%">
 </picture>
 
-固定カメラと緩やかな動きを想定。IoU 0.3以上で未着用の検出枠を対応付け、同一トラックで累計5回検出すると通知する。連続である必要はない。60秒後に再通知でき、3秒を超えて見失うと追跡が終了するため、同じ人でも新規通知が発生し得る。
+固定カメラと緩やかな動きを想定。IoU 0.3以上で未着用の検出枠を対応付け、同一トラックで累計5回検出すると通知する。連続である必要はなく、途中で検出が抜けてもトラックが続いている間は累計回数はリセットされない。同じトラックは、最後の通知から60秒以上たって再び検出されると再通知する。3秒を超えて見失うとトラックは終了する。人物の再識別（Re-ID）はないため、終了後に再び現れた同じ人は新しいトラックとして新規通知が発生し得る。
 
 ### 3. アラートが監視員に届くまで
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_delivery-dark.png">
-  <img src="assets/design_delivery.png" alt="シーケンス図：検出器がイベントをQoS 1でブローカーに発行し、確認を受け取る。ブローカーがAPIサーバーに届けると、サーバーはevent_idで一度だけ保存して確認を返す。監視画面は2秒ごとにサーバーに問い合わせ、アラートと画面の画像を受け取る" width="100%">
+  <img src="assets/design_delivery.png" alt="シーケンス図：検出器がイベントをProtobuf・QoS 1でブローカーに発行し、PUBACKを受け取る。ブローカーがAPIサーバーに届けると、サーバーはevent_idで一度だけ保存してからPUBACKを返す。監視画面は2秒ごとに /health、/api/cameras、/api/events?limit=30 を並行して取得しJSONを受け取る。画面の画像があるイベントは /api/events/{event_id}/snapshot を別途リクエストしてJPEGを受け取る" width="100%">
 </picture>
 
-MQTT QoS 1のイベントはSQLiteで `event_id` により重複排除する。ブローカーと購読セッションを維持した状態でAPIの停止・復旧を検証した。ブローカー再起動や送信失敗時の無損失配信は未検証。画面は2秒ごとに更新する。
+MQTT QoS 1のイベントはSQLiteで `event_id` により重複排除する。ブローカーと購読セッションを維持した状態でAPIの停止・復旧を検証した。ブローカー再起動や送信失敗時の無損失配信は未検証。画面は2秒ごとに `/health`、`/api/cameras`、`/api/events?limit=30` を並行して取得し、画面の画像はイベントごとに `/api/events/{event_id}/snapshot` から別途取得する。
 
 <p align="center">
   <img src="assets/dashboard.gif" width="760" alt="監視画面。アラートのなかった画面に最初の未着用アラートのカードが画像付きで現れ、カメラの状態がオンラインに変わる">
@@ -129,10 +129,10 @@ MQTT QoS 1のイベントはSQLiteで `event_id` により重複排除する。�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_improvements-dark.png">
-  <img src="assets/chart_improvements.png" alt="T4 10.64 → 4.04 ms · FN 67 → 56 · FP 91 → 138 · site1 通知 6 → 1 · 19.4 → 29.6 FPS · CPU 1281.4% → 336%" width="100%">
+  <img src="assets/chart_improvements.png" alt="変更前後の6パネル：T4の予測パイプライン遅延 p50 10.64 → 4.04 ms · 見逃し（FN）67 → 56 · 誤検出（FP）91 → 138（オレンジ、しきい値を下げた代償）· site1の60秒区間の通知 6 → 1 · コンテナ処理量 19.4 → 29.6 FPS · 検出器コンテナのCPU 12.8 → 3.4コア" width="100%">
 </picture>
 
-灰色は変更前、青は変更後。3番目は追跡前の誤検出枠数、4番目はsite1の通知数。
+灰色は変更前、青は変更後。3番目のオレンジは悪化した結果で、しきい値を下げた代償として増えた追跡前の誤検出枠数。4番目はsite1の同じ60秒区間で出た通知数。
 
 ### 推論の最適化: PyTorch → ONNX → TensorRT
 
@@ -149,7 +149,7 @@ MQTT QoS 1のイベントはSQLiteで `event_id` により重複排除する。�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threshold-dark.png">
-  <img src="assets/chart_threshold.png" alt="未着用のしきい値ごとの見逃しと誤検出：0.05で49と190、0.10で56と138、0.25で67と91、0.50で96と48" width="100%">
+  <img src="assets/chart_threshold.png" alt="未着用のしきい値ごとの見逃し（FN）と誤検出（FP）。テスト500枚での探索、追跡前の枠単位：0.05で49と190、0.10で56と138、0.25で67と91、0.50で96と48" width="100%">
 </picture>
 
 テスト画像500枚の未着用正解枠580個で比較した。0.25から0.10に下げると見逃しが11件減り、誤検出が47件増えた。追跡・重複抑制前の枠単位の集計である。同じテストセットでしきい値を選んだため、汎化性能の独立評価には限界がある。次回は検証セットで選び、新たな未使用データで評価する。
@@ -158,12 +158,13 @@ MQTT QoS 1のイベントはSQLiteで `event_id` により重複排除する。�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threads-dark.png">
-  <img src="assets/chart_threads.png" alt="コンテナパイプラインのスレッド設定ごとのFPS、遅延、CPU：デフォルトの12スレッドは19.4 FPS、63.6 ms、12.8コア。4スレッドは29.6 FPS、33.4 ms、3.4コア" width="100%">
+  <img src="assets/chart_threads.png" alt="コンテナパイプラインのスレッド設定ごとの処理量、遅延、CPU。MacのDocker（Linux VM、12 vCPU）、あらかじめエンコードした1080p・30 FPSのH.264：デフォルトの12スレッド・spin onは19.4 FPS、63.6 ms、12.8コア。4スレッド・spin offは29.6 FPS、33.4 ms、3.4コア。1スレッドは13.4 FPS、90.9 ms" width="100%">
 </picture>
 
 - 最初にコンテナで起動すると、検出器がCPUを10コア以上使いながら11 FPSしか出なかった。推論エンジンのデフォルトがコア数と同じだけスレッドを作り、仕事がないときもCPUを握ったまま待つためだった。同じVM内で偽カメラが4K映像を再エンコードしていた負荷を取り除いた後も、デフォルトでは19 FPSにとどまった。
 - スレッド1・2・4・6・8個でそれぞれ起動して測り、あらかじめ決めたルール（FPSが最高値の97%以上のもののうちCPUが最も低いもの）で4個を選んだ。
-- 同じMacで直接実行するとスレッド1個でも17 msなのに、コンテナ（Linux VM）の中では72 msかかる。原因は確認できていない。そのため、このグラフはMacのDockerで動かすデモにだけ当てはまり、実際のエッジデバイスの性能を示すものではない。
+- 上のグラフの条件：MacのDocker（Linux VM、12 vCPU）で、あらかじめ1080p・30 FPSにエンコードしたH.264をRTSPで配信した。設定ごとに検出器を再起動し、15秒後から30秒間測定した。処理量はその区間に処理したフレーム数、遅延はフレーム受信から検出完了までのp50、CPUは検出器コンテナの `docker stats` 3回の平均。
+- 推論だけを別に測った単一フレームのベンチマーク（`tools/bench_threads.py`）では、スレッド1個での検出器呼び出しのp50は、Macで直接実行すると17.45 ms、コンテナ（Linux VM）の中では72.20 msだった。RTSPのフレーム受信から検出完了までを測った上のグラフの1スレッドの値90.9 msとは別の実験である。環境間の差の原因は確認できていない。そのため、このグラフはMacのDockerで動かすデモにだけ当てはまり、実際のエッジデバイスの性能を示すものではない。
 
 標準のCompose構成では再エンコードする。測定時と同じ配信条件にするには、通常の起動コマンドの代わりに以下を実行する（ffmpegが必要）。
 
@@ -232,16 +233,33 @@ docker compose down
 
 > `docker compose down -v` は保存したイベントも削除する。
 
-学習には別のPython 3.12環境を使い、例のパスを展開済みデータの場所に変更する。
+学習と評価には別のPython 3.12環境を使い、例のパスを展開済みデータの場所に変更する。
 
 ```bash
 python -m pip install -r requirements.txt
-python data/voc2yolo.py --src /path/to/kaggle-hardhat --dst datasets/hardhat --drop person --seed 42
+python data/voc2yolo.py --src /path/to/kaggle-hardhat --dst datasets/hardhat --drop person --seed 42   # 学習 4,000 / 検証 500 / テスト 500
+```
+
+**A. このREADMEの数値を再現する。** リポジトリの `weights/best.pt` とテストセットを使う。結果は `runs/recheck/` に保存するので、`docs/eval/` の元データは上書きされない。
+
+```bash
+python train/evaluate.py --weights weights/best.pt --data datasets/hardhat/hardhat.yaml --out runs/recheck/test
+python tools/threshold_sweep.py --weights weights/best.pt --data datasets/hardhat/hardhat.yaml --split test \
+  --out runs/recheck/test_threshold.json --plot runs/recheck/test_threshold.png
+```
+
+**B. 次の運用しきい値を探す。** 検証セットで選ぶ。このREADMEの数値とは別の実験であり、選んだしきい値の最終性能は、まだ使っていない新しい評価セットで確認する必要がある。
+
+```bash
+python tools/threshold_sweep.py --weights weights/best.pt --data datasets/hardhat/hardhat.yaml --split val \
+  --out runs/recheck/val_threshold.json --plot runs/recheck/val_threshold.png
+```
+
+**最初から再学習する。** 設定は同じだが、学習には乱数が入るため、リポジトリの重みと完全に同じ数値になる保証はない。
+
+```bash
 python train/train.py --data datasets/hardhat/hardhat.yaml --epochs 80 --batch 16 --imgsz 640 \
   --project "$PWD/runs" --name y11n_hardhat
-# テスト評価と検証セットのしきい値探索を別々に保存
-python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --out runs/recheck/test
-python tools/threshold_sweep.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --split val --out runs/recheck/validation.json --plot runs/recheck/validation.png
 ```
 
 ```
