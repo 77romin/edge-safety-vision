@@ -21,3 +21,9 @@ service/esv_pb2_grpc.py
 *.db-shm
 *.db-wal
 .pytest_cache/
+
+# E10: Open Images 확인용 이미지 모음과 실행 로그는 올리지 않는다
+docs/eval/v4/sheets/
+docs/eval/v4/e10_log.txt
+docs/eval/v4/fp/
+docs/eval/v4/fn/
