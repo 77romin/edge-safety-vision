@@ -21,36 +21,39 @@
 
 </div>
 
-在边缘设备上直接分析摄像头画面，找出未戴安全帽的人，并且对同一个人只告警一次。从模型训练、推理优化、实时流水线到容器部署都做了，并在每个阶段用数字验证。没有解决的问题和没有效果的尝试也如实写了下来。
+在边缘设备上分析监控视频，跟踪未戴安全帽的人员以减少重复告警。下文记录了从训练到部署的实测结果和未解决的问题。
 
 <p align="center">
   <img src="assets/hero.gif" width="860" alt="实时检测画面。戴安全帽的工人显示为绿色框，只戴普通帽子的工人显示为红色框，画面顶部的横条变红并发出告警">
 </p>
 
-这是在没有 GPU 的 Mac mini 上以 28 FPS 处理 1080p 视频的实际画面。绿色表示已戴安全帽，红色表示未戴。左侧戴帽子的工人被判为未戴，于是触发告警。这个人的判定在某些帧上也会变成已戴，这是[尚未解决的问题](#已知局限)。
+演示使用 Mac mini CPU 处理本地 1080p MP4（27.9 FPS）。绿色表示佩戴，红色表示未佩戴。左侧工人的普通帽子有时会被误判为安全帽。RTSP 性能另行测量。 [MP4](assets/src/hero_summary.json) · [RTSP](stream/site1_track/summary.json)
 
 ## 要点
 
-- **无需 GPU 也能实时。** 在 Mac mini 的 CPU 上以 28 FPS 处理 1080p RTSP。从收到帧到做出判定为 19 ms。
-- **推理加快 2.6 倍，精度不变。** 在 Tesla T4 上，PyTorch 10.6 ms → TensorRT FP16 4.0 ms。mAP50 为 0.923 → 0.922。
-- **减少漏检的阈值。** 为未戴类别单独设置阈值，把未戴的漏检从 67 个减到 56 个。代价是误报从 91 个增加到 138 个。
-- **同一个人只告警一次。** 在帧之间跟踪人员，把 60 秒内响 6 次的告警减到 1 次。
-- **一条命令启动全部。** `docker compose up` 启动 5 个容器并通过 11 项自动检查。调整容器内的推理设置后，从 19 FPS 提升到 30 FPS，CPU 占用降到四分之一。
-- **没有解决的问题。** 棒球帽和毛线帽会被判为安全帽（180 个中有 157 个）。尝试了用 VLM 复核和追加训练，两者都没能解决。
+延迟从接收已解码帧算到检测完成，不包括相机编码、网络、解码缓冲、跟踪、MQTT 传输和看板刷新。
+
+- **CPU 实时处理。** Mac mini 处理三段 1080p RTSP 视频的速度为 22.9–28.3 FPS。site1 从接收帧到完成检测的中位耗时为 18.9 ms。
+- **推理流水线提速 2.6 倍。** 在 Tesla T4 上从 PyTorch 切换到 TensorRT FP16，延迟降低 62%（10.64 → 4.04 ms），mAP50 下降 0.0017（0.9232 → 0.9215）。
+- **漏检减少 16.4%。** 未佩戴阈值从 0.25 降至 0.10，漏检从 67 次降至 56 次，误检从 91 次增至 138 次。
+- **减少重复告警。** 在 site1 的同一段 60 秒视频中，10 秒冷却规则触发 6 次告警，跟踪规则触发 1 次。
+- **容器吞吐量提升 52.6%。** 在关闭重新编码的条件下，调整 ONNX Runtime 线程数和等待策略，吞吐量从 19.4 增至 29.6 FPS，检测器 CPU 用量降低 73.8%。
+- **服务验证。** Docker Compose 启动 5 个服务。单独运行的 16 项单元测试和 11 项集成检查均通过。 [smoke.json](service/smoke.json)
+- **尚存局限。** VLM 复核和追加训练仍未解决普通帽子被误判为安全帽的问题。
 
 ## 为什么做这个
 
-- **现场事故并没有减少。** 在韩国，2025 年属于灾害调查对象的事故死亡人数为 605 人，比上一年增加，其中建筑业 286 人，接近一半。死亡原因第一位是坠落。（韩国雇佣劳动部，2026 年 3 月发布）
-- **有监控摄像头，但人看不过来。** 每名监控人员适宜的监看数量被认为是 50 路，但实际上存在一人负责数百路的情况。（韩国智慧城市优秀技术资料）
+- 韩国纳入调查的工伤事故死亡人数从 2024 年的 589 人增至 2025 年的 605 人，其中建筑业 286 人。 [初步统计 · 2026-03](https://eiec.kdi.re.kr/policy/materialView.do?num=278730)
+- **有监控摄像头，但人看不过来。** 每名监控人员适宜的监看数量被认为是 50 路，但实际上存在一人负责数百路的情况。（韩国智慧城市优秀技术资料） [Smart City Korea](https://smartcity.go.kr/2024/12/13/지능형선별관제시스템/)
 - **单一规则的告警会失去信任（假设）。** 如果只凭“没有安全帽”就报警，休息区里没戴安全帽的人也会同样触发告警。误报越积越多，监控人员就会对告警麻木，从而错过真正的危险。
 
 因此，这个项目要回答的问题不是“把检测做得更好”，而是 **“做出监控人员可以信任的告警”**。最初定下的三条成功标准和目前的结果如下。
 
 | 成功标准 | 目前为止 |
 |---|---|
-| 不漏检 | 测试集中 580 名未戴者检出 524 名（recall 0.90）。但戴普通帽子的未戴者会漏掉 |
-| 减少误报 | 对同一个人的重复告警从 6 次减到 1 次。用 VLM 过滤误报失败了 |
-| 能在现场运行 | 无 GPU 下 1080p 28 FPS，判定延迟 19 ms。尚未在真实边缘设备（如 Jetson）上测量 |
+| 检测未佩戴 | 检出 580 个标注框中的 524 个（召回率 0.903） |
+| 减少重复告警 | site1 从 6 次降至 1 次，未测量实际告警误报率 |
+| 实时处理 | Mac mini CPU 为 22.9–28.3 FPS，未测试 Jetson |
 
 最初的构想里，还有一个由 VLM 读取场所和作业情境来划分风险等级的阶段（靠近洞口为紧急，休息区则忽略）。VLM 用于“复核检测结果”没有效果，而读取情境的用途还没有验证。现在仓库里的是它前面的那一段。
 
@@ -64,7 +67,7 @@
 蓝色实线是帧变成告警并到达监控人员的路径，灰色实线是服务器内部调用，虚线是离线工作（训练、导出、测量）。
 
 - **边缘设备**上只放一个检测器。推理在同一进程内完成以降低延迟，运行时镜像中不包含 PyTorch（只用 ONNX Runtime，614MB）。
-- **服务器**通过 MQTT 接收事件，保存并展示。边缘与服务器之间的消息格式统一由 `proto/esv.proto` 定义。
+- **服务器**存储并展示 MQTT 事件。检测事件与 gRPC API 使用 Protobuf。状态上报使用 JSON（QoS 0），遗嘱消息使用 JSON（QoS 1）。
 - **gRPC 推理服务器**面向没有计算资源的客户端。没有把它放进实时路径的原因见[下面的测量](#把推理拆到服务器上会怎样)。
 
 ## 如何识别
@@ -73,7 +76,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_pipeline-dark.png">
-  <img src="assets/design_pipeline.png" alt="五个步骤：接收（RTSP，只取最新的帧）、检测（缩放到 640x640 后用 YOLO11n）、阈值（未戴 0.10 以上，已戴 0.25 以上）、跟踪（IoU 0.3 以上视为同一个人，3 秒未出现则遗忘）、告警（在 5 帧中出现后，每人一次）" width="100%">
+  <img src="assets/design_pipeline.png" alt="RTSP → YOLO11n (640×640) → head ≥ 0.10 / helmet ≥ 0.25 → IoU ≥ 0.3 → 每条轨迹累计 5 次" width="100%">
 </picture>
 
 下面是一帧真实画面在每个步骤中的变化（由 `tools/readme_steps.py` 生成的图）。
@@ -89,16 +92,16 @@
   </tr>
 </table>
 
-在 ③ 中，右侧的 `helmet 0.11` 候选没有达到已戴阈值（0.25），所以在 ④ 中被去掉。左侧的人以 `head`（未戴）0.61 保留下来，在第五次出现的这一帧触发告警。把未戴阈值设得较低（0.10），是因为漏检的代价比误报更高。
+在 ③ 中，右侧的 `helmet 0.11` 候选没有达到已戴阈值（0.25），所以在 ④ 中被去掉。左侧的人以 `head`（未戴）0.61 保留下来，在第五次出现的这一帧触发告警。把未戴阈值设得较低（0.10），是因为漏检的代价比误检更高。
 
 ### 2. 什么时候告警
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_lifecycle-dark.png">
-  <img src="assets/design_lifecycle.png" alt="状态变化：新的未戴框成为候选，在第五帧进入告警状态并发送事件。60 秒后如果仍在则再次告警，3 秒未出现则过期" width="100%">
+  <img src="assets/design_lifecycle.png" alt="假设相机固定、人员移动缓慢。以 IoU ≥ 0.3 匹配未佩戴检测框，同一轨迹累计检测到 5 次即告警，无需连续。60 秒后可再次告警。超过 3 秒未检测到时轨迹失效，同一人也可能触发新告警。" width="100%">
 </picture>
 
-只看一帧就告警，会被瞬间的误检触发；每次看到都告警，又会对同一个人响个不停。所以为每个人维护一个状态：在五帧中出现才告警，告警之后 60 秒内不再告警。跟踪采用简单的 IoU 方式，假设摄像头固定且人员移动缓慢。
+假设相机固定、人员移动缓慢。以 IoU ≥ 0.3 匹配未佩戴检测框，同一轨迹累计检测到 5 次即告警，无需连续。60 秒后可再次告警。超过 3 秒未检测到时轨迹失效，同一人也可能触发新告警。
 
 ### 3. 告警如何到达监控人员
 
@@ -107,7 +110,7 @@
   <img src="assets/design_delivery.png" alt="时序图：检测器以 QoS 1 向代理发布事件并收到确认。代理转发给 API 服务器后，服务器按 event_id 只保存一次并返回确认。监控面板每 2 秒向服务器查询一次，获取告警和画面截图" width="100%">
 </picture>
 
-告警不能丢，也不能显示两次。MQTT QoS 1 是“至少一次”投递，可能产生重复，所以服务器按 `event_id` 只保存一次。下面是实际运行的系统的监控面板：在空白画面上检测器启动，第一条告警进来。
+SQLite 按 `event_id` 对 MQTT QoS 1 事件去重。已验证代理和订阅会话保持有效时 API 暂停后的恢复。未验证代理重启或发布失败时能否无损传递。看板每 2 秒轮询一次。
 
 <p align="center">
   <img src="assets/dashboard.gif" width="760" alt="监控面板。在没有告警的画面上，第一张未戴告警卡片连同画面截图出现，摄像头状态变为在线">
@@ -118,7 +121,7 @@
 | 情况 | 结果 |
 |---|---|
 | 同一事件被投递两次 | 只保存一次 |
-| 服务器宕机期间产生事件 | 服务器恢复后收到该事件 |
+| 代理运行时暂停 API | API 重启后收到事件 |
 | 检测器被强制终止 | 0.1 秒后代理通知离线（Last Will） |
 | 收到损坏的消息 | 忽略并继续运行 |
 
@@ -126,10 +129,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_improvements-dark.png">
-  <img src="assets/chart_improvements.png" alt="修改前后：推理时间从 10.6 到 4.0 ms，未戴的漏检从 67 到 56 个，误报从 91 到 138 个（代价），对一个人的告警从 6 到 1 次，容器从 19.4 到 29.6 FPS，CPU 从 12.8 到 3.4 核" width="100%">
+  <img src="assets/chart_improvements.png" alt="T4 10.64 → 4.04 ms · FN 67 → 56 · FP 91 → 138 · site1 告警 6 → 1 · 19.4 → 29.6 FPS · CPU 1281.4% → 336%" width="100%">
 </picture>
 
-灰色是修改前，蓝色是修改后。第三格（误报）是变差的一项。为了不隐藏降低阈值的代价，把它一并放了进来。
+灰色为调整前，蓝色为调整后。第三项统计跟踪前的误检框，第四项统计 site1 的告警次数。
 
 ### 推理优化: PyTorch → ONNX → TensorRT
 
@@ -138,18 +141,18 @@
   <img src="assets/chart_tensorrt.png" alt="Tesla T4 上每帧耗时：PyTorch 10.64、ONNX Runtime 6.55、TensorRT FP32 5.70、FP16 4.04、INT8 4.32 ms。mAP50 保持在 0.9232 到 0.9187 之间" width="100%">
 </picture>
 
-- 使用 TensorRT FP16 后整体快了 2.6 倍，只看模型推理则快了 5 倍。mAP50 的损失为 0.002。
+- TensorRT FP16 使整个预测流程加速至 2.6 倍，纯推理速度约为原来的 5 倍。
 - INT8 在这个模型上并不比 FP16 快，只是精度略有下降，因此没有采用。
-- 推理缩短到 1.6 ms 之后，前处理和后处理（2.4 ms）占了整体的一半以上。下一个瓶颈在模型之外。
+- 纯推理耗时 1.61 ms，预处理和后处理的中位耗时分别为 1.11 和 0.96 ms。包括其他开销在内的模型外操作占总延迟的一半以上。
 
-### 未戴阈值: 漏检与误报的取舍
+### 未戴阈值: 漏检与误检的取舍
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threshold-dark.png">
-  <img src="assets/chart_threshold.png" alt="不同未戴阈值下的漏检和误报：0.05 时为 49 和 190，0.10 时为 56 和 138，0.25 时为 67 和 91，0.50 时为 96 和 48" width="100%">
+  <img src="assets/chart_threshold.png" alt="不同未戴阈值下的漏检和误检：0.05 时为 49 和 190，0.10 时为 56 和 138，0.25 时为 67 和 91，0.50 时为 96 和 48" width="100%">
 </picture>
 
-在 500 张图片的测试集（580 名未戴者）上，逐个改变阈值进行统计。没有用默认值 0.25，而是选了 0.10：漏检减少 11 个，误报增加 47 个。原本打算用 VLM 过滤多出来的误报，但[没有效果](#没有效果的尝试)。
+用 500 张测试图片中的 580 个未佩戴标注框比较阈值。从 0.25 降到 0.10 后少漏检 11 个框，多误检 47 个框。统计发生在跟踪和去重之前。由于在同一测试集上选择阈值，结果无法独立评估泛化能力。后续应在验证集选定阈值，再用全新的留出集评估。
 
 ### 在容器里，减少推理线程反而更快
 
@@ -161,6 +164,13 @@
 - 第一次用容器启动时，检测器占用了 10 个以上的 CPU 核，却只有 11 FPS。原因是推理引擎默认按核心数创建线程，并且在没有任务时也占着 CPU 等待。去掉同一 VM 中模拟摄像头对 4K 视频重新编码的负载之后，默认设置也只有 19 FPS。
 - 分别用 1、2、4、6、8 个线程启动并测量，按事先定好的规则（在 FPS 不低于最高值 97% 的设置中选 CPU 最低的）选了 4 个。
 - 在同一台 Mac 上直接运行时，1 个线程也只要 17 ms，而在容器（Linux VM）里需要 72 ms。原因尚未确认。因此这张图只适用于在 Mac 的 Docker 上运行的演示，并不能说明真实边缘设备的性能。
+
+默认 Compose 会重新编码视频。要复现基准测试的推流条件，请用以下命令替代默认启动命令（需要 ffmpeg）。
+
+```bash
+bash tools/prep_sample.sh samples/site1.mp4
+CAMERA_CONFIG=./docker/mediamtx.copy.yml SAMPLE="$PWD/samples/site1_1080p.mp4" docker compose up -d --build
+```
 
 ### 把推理拆到服务器上会怎样
 
@@ -178,11 +188,11 @@
 
 | 尝试 | 预期 | 结果 |
 |---|---|---|
-| 让 VLM（Qwen2.5-VL-3B，vLLM）再判断一次“是不是安全帽” | 过滤误报 | 去掉 64 个误报的代价是去掉了 89 条正确的告警。recall 0.902 → 0.748 |
+| Qwen2.5-VL-3B（vLLM）复核 | 减少误检 | 滤除 64 个误检框和 89 个正确检测框。召回率 0.902 → 0.748 |
 | 对帽子视频自动标注后追加训练 | 不再把帽子当成安全帽 | 训练中没见过的 3 个帽子视频里只修正了 1 个。未采用 |
 | TensorRT INT8 | 比 FP16 快 | 4.3 ms 对 4.0 ms，反而更慢，只有 mAP50 下降了 0.003 |
 
-VLM 实验还让我学到一点。第一次尝试时 VLM 对 99% 的样本回答“已戴”，原因不在模型，也不在分辨率，而在提示词。把回答格式以选项形式列出后，小模型直接照抄了第一个选项；只改格式，准确率就从 0.49 变成了 0.78（[E07](experiments.md)）。
+初始 JSON 提示下，1,608 个回答中有 1,587 个（98.7%）为 `hard_hat`。用同一模型和相同的 200 张裁剪图比较，JSON 准确率为 0.49，Yes/No 为 0.78。问题措辞和输出格式同时变化，无法单独确定选项顺序的影响。
 
 ## 已知局限
 
@@ -190,7 +200,7 @@ VLM 实验还让我学到一点。第一次尝试时 VLM 对 99% 的样本回答
   <img src="assets/cap_as_helmet.jpg" width="860" alt="戴棒球帽、毛线帽、卫生帽的人被显示为绿色框（已戴）的四个场景。只有光着头的人显示为红色框">
 </p>
 
-- **把普通帽子判为安全帽。** 在 6 个没有出现安全帽的作业视频中找到的 180 个头部里，有 157 个（87%）以 0.84~0.87 的置信度被判为已戴。一旦被判为已戴就不会告警，所以会漏掉戴着普通帽子的未戴者。
+- **普通帽子误判。** 从 6 段没有安全帽的视频中每 0.5 秒取一帧，共 139 帧。180 个头部框中有 157 个（87.2%）被判为佩戴安全帽，包含同一人的重复观测和未戴任何帽子的头部。
 - 这个问题从测试集分数（mAP50 0.92）上看不出来。推测是因为测试集中戴帽子的人也很少。
 - 容器性能数据是在 Mac 的 Docker 上测得的。没有在 Jetson 这类真实边缘设备上测量。
 - 这是演示用的配置。代理没有认证和加密，摄像头只有 1 路，存储是一个 SQLite 文件。
@@ -198,23 +208,40 @@ VLM 实验还让我学到一点。第一次尝试时 VLM 对 99% 的样本回答
 
 ## 运行
 
-把一个示例视频放到 `samples/site1.mp4` 后运行。无需训练，直接使用仓库中的 `weights/best.onnx`。
+示例视频 [site1](samples.md) → `samples/site1.mp4` · [ONNX](../weights/best.onnx) · [Dashboard](http://localhost:8000)
 
 ```bash
-docker compose up -d --build        # 监控面板 http://localhost:8000
-docker compose down -v
+docker compose up -d --build
+docker compose ps
 ```
 
-行为检查与训练复现:
+服务启动后单独检查。集成检查会停止并重启 API 和检测器，请在本地演示环境中运行。
 
 ```bash
-pip install grpcio-tools "paho-mqtt>=2.0" && bash tools/gen_proto.sh
-python tools/smoke_test.py --video samples/site1.mp4          # 在运行状态下执行 11 项检查
+python -m pip install grpcio-tools "paho-mqtt>=2.0" opencv-python numpy onnxruntime pytest
+bash tools/gen_proto.sh
+python -m pytest -q tests
+python tools/smoke_test.py --video samples/site1.mp4
+```
 
-pip install -r requirements.txt                                 # 训练与评估
-python data/voc2yolo.py --src <kaggle-hardhat> --dst datasets/hardhat
-python train/train.py --data datasets/hardhat/hardhat.yaml
-python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml
+停止
+
+```bash
+docker compose down
+```
+
+> `docker compose down -v` 还会删除已保存的事件。
+
+训练请使用独立的 Python 3.12 环境，并将示例路径替换为解压后的数据目录。
+
+```bash
+python -m pip install -r requirements.txt
+python data/voc2yolo.py --src /path/to/kaggle-hardhat --dst datasets/hardhat --drop person --seed 42
+python train/train.py --data datasets/hardhat/hardhat.yaml --epochs 80 --batch 16 --imgsz 640 \
+  --project "$PWD/runs" --name y11n_hardhat
+# 分别保存测试评估和验证集阈值搜索结果
+python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --out runs/recheck/test
+python tools/threshold_sweep.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --split val --out runs/recheck/validation.json --plot runs/recheck/validation.png
 ```
 
 ```
@@ -240,6 +267,6 @@ docs/       结果详情、实验记录、图表源文件
 
 ## 来源
 
-- 数据: [Hard Hat Detection](https://www.kaggle.com/datasets/andrewmvd/hard-hat-detection)（Kaggle，CC0）5,000 张。训练 4,000 / 验证 500 / 测试 500
+- 数据: [Hard Hat Detection](https://www.kaggle.com/datasets/andrewmvd/hard-hat-detection)（Kaggle）5,000 张。训练 4,000 / 验证 500 / 测试 500
 - 演示视频: Pexels。列表见 [samples.md](samples.md)
 - 架构图使用 [stack-diagram](https://github.com/caru-ini/stack-diagram) 绘制，设计图使用 [diagram-design](https://github.com/cathrynlavery/diagram-design) 绘制。Logo 取自各项目的官方仓库，商标归各自所有者所有。

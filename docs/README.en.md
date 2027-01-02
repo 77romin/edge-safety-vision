@@ -21,36 +21,39 @@ An edge vision pipeline that finds workers without a hard hat on industrial CCTV
 
 </div>
 
-The pipeline analyzes camera video on the edge device itself, finds people who are not wearing a hard hat, and alerts once per person. It covers model training, inference optimization, a real-time pipeline, and container deployment, and each stage is checked with numbers. Problems that remain unsolved and attempts that did not work are written down as they are.
+The pipeline analyzes CCTV video on the edge and tracks uncovered heads to reduce repeated alerts. It documents measurements from training through deployment and unresolved failures.
 
 <p align="center">
   <img src="assets/hero.gif" width="860" alt="Live detection. Workers with hard hats get green boxes, a worker in a plain cap gets a red box, and the bar at the top turns red as the alert fires">
 </p>
 
-This is the actual output on a Mac mini with no GPU, processing 1080p video at 28 FPS. Green means hard hat, red means no hard hat. The worker in a cap on the left is caught as "no hard hat" and the alert fires. His label also flips to "hard hat" on some frames, which is the [unsolved problem](#known-limitations) described below.
+The demo uses a local 1080p MP4 on the Mac mini CPU (27.9 FPS). Green means hard hat, red means no hard hat. The worker’s cap on the left is sometimes mistaken for a hard hat. RTSP was benchmarked separately. [MP4](assets/src/hero_summary.json) · [RTSP](stream/site1_track/summary.json)
 
 ## Highlights
 
-- **Real time without a GPU.** 1080p RTSP at 28 FPS on a Mac mini CPU, 19 ms from frame received to decision.
-- **2.6x faster inference, same accuracy.** PyTorch 10.6 ms → TensorRT FP16 4.0 ms on a Tesla T4. mAP50 goes from 0.923 to 0.922.
-- **A threshold that misses less.** A separate threshold for the no-hard-hat class cuts misses from 67 to 56. The cost is false alarms going from 91 to 138.
-- **One alert per person.** Tracking people across frames cuts alerts for one person from 6 to 1 in 60 seconds.
-- **One command brings up everything.** `docker compose up` starts 5 containers and passes 11 automated checks. Tuning inference threads in the container took it from 19 to 30 FPS on a quarter of the CPU.
-- **Unsolved.** Baseball caps and beanies are judged as hard hats (157 of 180). Re-checking with a VLM and retraining with extra data were both tried, and neither fixed it.
+Latency runs from receipt of a decoded frame to detection. It excludes camera encoding, network transit, decoder buffering, tracking, MQTT delivery and dashboard refresh.
+
+- **Real-time CPU processing.** Three 1080p RTSP clips ran at 22.9–28.3 FPS on a Mac mini. Median time from frame receipt to detection was 18.9 ms on site1.
+- **2.6× faster inference pipeline.** On a Tesla T4, switching from PyTorch to TensorRT FP16 cut latency by 62% (10.64 → 4.04 ms). mAP50 fell by 0.0017 (0.9232 → 0.9215).
+- **16.4% fewer misses.** Lowering the no-hard-hat threshold from 0.25 to 0.10 reduced false negatives from 67 to 56 and increased false positives from 91 to 138.
+- **Fewer repeat alerts.** Over the same 60 seconds of site1, a 10-second cooldown produced 6 alerts and tracking produced 1.
+- **52.6% higher container throughput.** With re-encoding disabled, tuning ONNX Runtime threads and spinning raised throughput from 19.4 to 29.6 FPS and cut detector CPU usage by 73.8%.
+- **Service checks.** Docker Compose starts five services. Separate runs passed 16 unit tests and 11 integration checks. [smoke.json](service/smoke.json)
+- **Open problem.** VLM review and additional training did not resolve confusion between caps and hard hats.
 
 ## Why this exists
 
-- **Site accidents are not going down.** In South Korea, 605 workers died in accidents subject to investigation in 2025, more than the year before, and 286 of them were in construction. Falls are the leading cause. (Ministry of Employment and Labor, announced March 2026)
-- **Cameras exist, but nobody can watch them all.** About 50 cameras per operator is the suggested load, yet one operator is sometimes responsible for hundreds. (Korean smart-city technology report)
+- In South Korea, fatalities in work accidents subject to investigation rose from 589 in 2024 to 605 in 2025, including 286 in construction. [Preliminary statistics · 2026-03](https://eiec.kdi.re.kr/policy/materialView.do?num=278730)
+- **Cameras exist, but nobody can watch them all.** About 50 cameras per operator is the suggested load, yet one operator is sometimes responsible for hundreds. (Korean smart-city technology report) [Smart City Korea](https://smartcity.go.kr/2024/12/13/지능형선별관제시스템/)
 - **A single-rule alarm loses trust (hypothesis).** If "no hard hat" alone raises an alarm, someone in the break area triggers it too. As false alarms pile up, operators stop reacting and miss the real one.
 
 So the question here is not "detect better" but **"produce alerts an operator can trust."** These were the three success criteria set at the start, and where they stand.
 
 | Criterion | So far |
 |---|---|
-| Don't miss | Catches 524 of 580 no-hard-hat heads in the test set (recall 0.90). But a person in a plain cap is missed |
-| Fewer false alarms | Repeat alerts for the same person went from 6 to 1. Filtering false alarms with a VLM failed |
-| Runs on site | 1080p at 28 FPS without a GPU, 19 ms to decision. Not measured on a real edge device such as a Jetson |
+| Detect missing hard hats | 524 of 580 ground-truth boxes detected (recall 0.903) |
+| Reduce repeats | 6 → 1 on site1. Operator false alert rate unmeasured |
+| Real-time processing | Mac mini CPU 22.9–28.3 FPS. Jetson untested |
 
 The original idea also had a stage where a VLM reads the place and the task to grade risk (near an opening: urgent, break area: ignore). The VLM did not help as a "second opinion on the detection," and its use for reading context has not been tested yet. What is in this repository is the part in front of it.
 
@@ -64,7 +67,7 @@ The original idea also had a stage where a VLM reads the place and the task to g
 Blue solid lines are the path from a frame to the operator, gray solid lines are calls inside the server, and dashed lines are offline work (training, export, benchmarking).
 
 - **The edge device** runs only the detector. Inference happens in the same process to keep latency low, and the runtime image contains no PyTorch (ONNX Runtime only, 614 MB).
-- **The server** receives events over MQTT, stores them, and shows them. The message format between edge and server is defined once in `proto/esv.proto`.
+- **The server** stores and displays MQTT events. Detection events and the gRPC API use Protobuf. Status reports use JSON at QoS 0 and the Last Will uses JSON at QoS 1.
 - **The gRPC inference server** is for clients that have no compute of their own. The [measurement below](#moving-inference-to-a-server) shows why it is not on the real-time path.
 
 ## How it recognizes
@@ -73,7 +76,7 @@ Blue solid lines are the path from a frame to the operator, gray solid lines are
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_pipeline-dark.png">
-  <img src="assets/design_pipeline.png" alt="Five steps: receive (RTSP, newest frame only), detect (letterbox to 640x640, YOLO11n), threshold (no-helmet at least 0.10, helmet at least 0.25), track (same person if IoU is at least 0.3, forgotten after 3 seconds unseen), alert (seen in 5 frames, once per person)" width="100%">
+  <img src="assets/design_pipeline.png" alt="RTSP → YOLO11n (640×640) → head ≥ 0.10 / helmet ≥ 0.25 → IoU ≥ 0.3 → 5 observations per track" width="100%">
 </picture>
 
 Here is how one real frame changes at each step (generated by `tools/readme_steps.py`).
@@ -95,10 +98,10 @@ In ③ the `helmet 0.11` candidate on the right is below the hard-hat threshold 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/design_lifecycle-dark.png">
-  <img src="assets/design_lifecycle.png" alt="State machine: a new no-hard-hat box becomes a candidate, becomes alerted on the fifth frame and publishes an event, is alerted again if still there after 60 seconds, and expires after 3 seconds unseen" width="100%">
+  <img src="assets/design_lifecycle.png" alt="The tracker assumes a fixed camera and slow movement. It matches no-hard-hat boxes at IoU ≥ 0.3 and alerts after five observations of a track, which need not be consecutive. A track can alert again after 60 seconds. After more than 3 seconds unseen it expires, so the same person can trigger a new alert." width="100%">
 </picture>
 
-Alerting on a single frame fires on momentary false detections, and alerting on every frame keeps firing for the same person. So each person has a state. A person must be seen in five frames before an alert, and is not alerted again for 60 seconds. Tracking is a simple IoU match that assumes a fixed camera and slow movement.
+The tracker assumes a fixed camera and slow movement. It matches no-hard-hat boxes at IoU ≥ 0.3 and alerts after five observations of a track, which need not be consecutive. A track can alert again after 60 seconds. After more than 3 seconds unseen it expires, so the same person can trigger a new alert.
 
 ### 3. How the alert reaches the operator
 
@@ -107,7 +110,7 @@ Alerting on a single frame fires on momentary false detections, and alerting on 
   <img src="assets/design_delivery.png" alt="Sequence: the detector publishes an event to the broker with QoS 1 and gets an acknowledgement. The broker delivers it to the API server, which stores it once by event id and acknowledges. The dashboard asks the server every 2 seconds and receives the alert with its snapshot" width="100%">
 </picture>
 
-An alert must not be lost and must not show up twice. MQTT QoS 1 delivers "at least once," so duplicates can happen, and the server stores each event once by `event_id`. Below is the dashboard of the running system: an empty screen, the detector starts, and the first alert arrives.
+SQLite deduplicates MQTT QoS 1 events by `event_id`. Recovery was tested with the API offline while the broker and subscription session stayed active. Lossless delivery across broker restarts or publish failures is unverified. The dashboard polls every 2 seconds.
 
 <p align="center">
   <img src="assets/dashboard.gif" width="760" alt="Dashboard. The first no-hard-hat alert card appears with its snapshot on an empty screen and the camera status turns online">
@@ -118,7 +121,7 @@ With the system running, the behavior this design promises is checked automatica
 | Situation | Result |
 |---|---|
 | The same event is delivered twice | Stored once |
-| An event happens while the server is down | The server receives it after it comes back |
+| API stopped while broker remained online | Event received on API restart |
 | The detector is killed | The broker announces it offline 0.1 s later (Last Will) |
 | A corrupt message arrives | Ignored, keeps running |
 
@@ -126,10 +129,10 @@ With the system running, the behavior this design promises is checked automatica
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_improvements-dark.png">
-  <img src="assets/chart_improvements.png" alt="Before and after: inference time 10.6 to 4.0 ms, missed heads 67 to 56, false alarms 91 to 138 (the cost), alerts for one person 6 to 1, container throughput 19.4 to 29.6 FPS, CPU cores 12.8 to 3.4" width="100%">
+  <img src="assets/chart_improvements.png" alt="T4 10.64 → 4.04 ms · FN 67 → 56 · FP 91 → 138 · site1 alerts 6 → 1 · 19.4 → 29.6 FPS · CPU 1281.4% → 336%" width="100%">
 </picture>
 
-Gray is before, blue is after. The third panel (false alarms) got worse. It is there so the cost of lowering the threshold is not hidden.
+Gray shows the baseline and blue the new setting. The third panel counts false positive boxes before tracking. The fourth counts alerts on site1.
 
 ### Inference optimization: PyTorch → ONNX → TensorRT
 
@@ -138,18 +141,18 @@ Gray is before, blue is after. The third panel (false alarms) got worse. It is t
   <img src="assets/chart_tensorrt.png" alt="Time per frame on a Tesla T4: PyTorch 10.64, ONNX Runtime 6.55, TensorRT FP32 5.70, FP16 4.04, INT8 4.32 ms. mAP50 stays between 0.9232 and 0.9187" width="100%">
 </picture>
 
-- TensorRT FP16 is 2.6x faster end to end and 5x faster for the model alone. mAP50 drops by 0.002.
+- TensorRT FP16 sped up the full prediction pipeline by 2.6× and model inference alone by about 5×.
 - INT8 was not faster than FP16 for this model and only lost a little accuracy, so it was not adopted.
-- With inference down to 1.6 ms, pre- and post-processing (2.4 ms) is now more than half of the total. The next bottleneck is outside the model.
+- Inference took 1.61 ms. Median preprocessing and postprocessing took 1.11 and 0.96 ms. Work outside the model, including other overhead, accounted for more than half the latency.
 
-### The no-hard-hat threshold: misses against false alarms
+### The no-hard-hat threshold: misses against false positives
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/chart_threshold-dark.png">
-  <img src="assets/chart_threshold.png" alt="Misses and false alarms by threshold: 49 and 190 at 0.05, 56 and 138 at 0.10, 67 and 91 at 0.25, 96 and 48 at 0.50" width="100%">
+  <img src="assets/chart_threshold.png" alt="Misses and false positives by threshold: 49 and 190 at 0.05, 56 and 138 at 0.10, 67 and 91 at 0.25, 96 and 48 at 0.50" width="100%">
 </picture>
 
-Counted on the 500-image test set (580 no-hard-hat heads) at each threshold. I chose 0.10 over the default 0.25: 11 fewer misses for 47 more false alarms. The plan to filter those extra false alarms with a VLM [did not work](#what-did-not-work).
+The sweep used 580 labeled no-hard-hat boxes in 500 test images. Moving from 0.25 to 0.10 avoided 11 misses and added 47 false positive boxes before tracking and deduplication. Selecting the threshold on this test set limits its independence as a measure of generalization. Future runs should tune on validation data and evaluate on a fresh holdout.
 
 ### In a container, fewer inference threads were faster
 
@@ -161,6 +164,13 @@ Counted on the 500-image test set (580 no-hard-hat heads) at each threshold. I c
 - On the first container run the detector used more than 10 CPU cores and reached only 11 FPS. The inference engine by default creates one thread per core and keeps them spinning on the CPU while idle. Even after removing the load from the fake camera, which was re-encoding 4K video in the same VM, the default stayed at 19 FPS.
 - I ran 1, 2, 4, 6 and 8 threads and chose 4 by a rule fixed before measuring (lowest CPU among settings within 97% of the best FPS).
 - Run directly on the same Mac, one thread takes 17 ms, but inside the container (a Linux VM) it takes 72 ms. I have not found the cause. So this chart only describes the demo on Docker for Mac and says nothing about a real edge device.
+
+The default Compose camera re-encodes video. To match the benchmark input, use this instead of the default startup command (requires ffmpeg).
+
+```bash
+bash tools/prep_sample.sh samples/site1.mp4
+CAMERA_CONFIG=./docker/mediamtx.copy.yml SAMPLE="$PWD/samples/site1_1080p.mp4" docker compose up -d --build
+```
 
 ### Moving inference to a server
 
@@ -178,11 +188,11 @@ Full tables and interpretation are in [results](results.md), and the process and
 
 | Attempt | Expectation | Result |
 |---|---|---|
-| Asking a VLM (Qwen2.5-VL-3B on vLLM) "is this a hard hat?" again | Filters false alarms | Removed 64 false alarms at the cost of 89 correct alerts. Recall 0.902 → 0.748 |
+| Qwen2.5-VL-3B (vLLM) review | Reduce false positives | Removed 64 false positives and 89 true positives. Recall 0.902 → 0.748 |
 | Retraining with auto-labeled cap videos | Stops seeing caps as hard hats | Fixed 1 of 3 unseen cap videos. Not adopted |
 | TensorRT INT8 | Faster than FP16 | Slower (4.3 ms against 4.0 ms), and mAP50 dropped by 0.003 |
 
-The VLM experiment taught one more thing. On the first try the VLM answered "hard hat" for 99% of cases. The cause was the prompt, not the model or the resolution. When the answer format listed the options, the small model copied the first one, and changing only the format took accuracy from 0.49 to 0.78 ([E07](experiments.md)).
+The initial JSON prompt returned `hard_hat` in 1,587 of 1,608 cases (98.7%). On the same 200 crops with the same model, accuracy was 0.49 for JSON and 0.78 for yes/no. Both wording and output format changed, so the effect of option order remains unproven.
 
 ## Known limitations
 
@@ -190,7 +200,7 @@ The VLM experiment taught one more thing. On the first try the VLM answered "har
   <img src="assets/cap_as_helmet.jpg" width="860" alt="Four scenes where people in a baseball cap, a beanie or a hair net get a green box (hard hat). Only a bare head gets a red box">
 </p>
 
-- **Plain caps are judged as hard hats.** In 6 work videos with no hard hats at all, 157 of 180 detected heads (87%) were called "hard hat" with confidence between 0.84 and 0.87. A "hard hat" verdict raises no alert, so a person in a cap is missed.
+- **Caps mistaken for hard hats.** In 139 frames sampled every 0.5 seconds from six clips without hard hats, 157 of 180 head boxes (87.2%) were classified as hard hats. The count includes repeated observations and bare heads.
 - The test score (mAP50 0.92) did not show this. The test set also has few people in caps, which is probably why.
 - Container performance numbers are for Docker on a Mac. Nothing was measured on a real edge device such as a Jetson.
 - This is a demo setup. The broker has no authentication or encryption, there is one camera, and storage is a single SQLite file.
@@ -198,23 +208,40 @@ The VLM experiment taught one more thing. On the first try the VLM answered "har
 
 ## Run it
 
-Put one sample video at `samples/site1.mp4`. No training is needed: the repository ships `weights/best.onnx`.
+Sample video [site1](samples.md) → `samples/site1.mp4` · [ONNX](../weights/best.onnx) · [Dashboard](http://localhost:8000)
 
 ```bash
-docker compose up -d --build        # dashboard at http://localhost:8000
-docker compose down -v
+docker compose up -d --build
+docker compose ps
 ```
 
-Checks and training:
+Run checks separately with services running. Use a local demo environment because the integration checks stop and restart the API and detector.
 
 ```bash
-pip install grpcio-tools "paho-mqtt>=2.0" && bash tools/gen_proto.sh
-python tools/smoke_test.py --video samples/site1.mp4          # 11 checks against the running system
+python -m pip install grpcio-tools "paho-mqtt>=2.0" opencv-python numpy onnxruntime pytest
+bash tools/gen_proto.sh
+python -m pytest -q tests
+python tools/smoke_test.py --video samples/site1.mp4
+```
 
-pip install -r requirements.txt                                 # training and evaluation
-python data/voc2yolo.py --src <kaggle-hardhat> --dst datasets/hardhat
-python train/train.py --data datasets/hardhat/hardhat.yaml
-python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml
+Shutdown
+
+```bash
+docker compose down
+```
+
+> `docker compose down -v` also deletes saved events.
+
+For training, use a separate Python 3.12 environment. Replace the example path with the extracted dataset directory.
+
+```bash
+python -m pip install -r requirements.txt
+python data/voc2yolo.py --src /path/to/kaggle-hardhat --dst datasets/hardhat --drop person --seed 42
+python train/train.py --data datasets/hardhat/hardhat.yaml --epochs 80 --batch 16 --imgsz 640 \
+  --project "$PWD/runs" --name y11n_hardhat
+# Save test evaluation and validation threshold sweep separately
+python train/evaluate.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --out runs/recheck/test
+python tools/threshold_sweep.py --weights runs/y11n_hardhat/weights/best.pt --data datasets/hardhat/hardhat.yaml --split val --out runs/recheck/validation.json --plot runs/recheck/validation.png
 ```
 
 ```
@@ -240,6 +267,6 @@ docs/       results, experiment log, diagram sources
 
 ## Credits
 
-- Data: [Hard Hat Detection](https://www.kaggle.com/datasets/andrewmvd/hard-hat-detection) (Kaggle, CC0), 5,000 images split 4,000 / 500 / 500 for train, validation and test
+- Data: [Hard Hat Detection](https://www.kaggle.com/datasets/andrewmvd/hard-hat-detection) (Kaggle), 5,000 images split 4,000 / 500 / 500 for train, validation and test
 - Demo videos: Pexels, listed in [samples.md](samples.md)
 - The architecture figure was drawn with [stack-diagram](https://github.com/caru-ini/stack-diagram) and the design figures with [diagram-design](https://github.com/cathrynlavery/diagram-design). Logos come from each project's official repository and the trademarks belong to their owners.
