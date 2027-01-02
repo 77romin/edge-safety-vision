@@ -168,14 +168,15 @@ def pipeline(skin):
     slug = "pipeline" + ("-dark" if skin == "dark" else "")
     s = Svg(skin, slug, "One frame, five steps",
             "Five ordered stages turn a camera frame into an alert: receive, detect, apply per-class thresholds, "
-            "track people across frames, and alert once per person.", 960, 320, markers=False)
+            "link no-helmet boxes into tracks by IoU, and alert on a track's fifth cumulative hit with a "
+            "60-second cooldown per track.", 960, 320, markers=False)
     c = s.c
     steps = [
         ("receive", "Receive", ["RTSP in, newest frame", "only, late ones dropped"], "request"),
         ("detect", "Detect", ["letterbox to 640x640", "YOLO11n on ONNX Runtime"], "search"),
-        ("threshold", "Threshold", ["no-helmet &#8805; 0.10", "helmet &#8805; 0.25"], "test"),
-        ("track", "Track", ["match boxes, IoU &#8805; 0.3", "forget after 3 s unseen"], "sync"),
-        ("alert", "Alert", ["seen in 5 frames,", "once per person"], "alert"),
+        ("threshold", "Threshold", ["no-helmet threshold 0.10", "helmet threshold 0.25"], "test"),
+        ("track", "Track", ["match boxes, IoU &#8805; 0.3", "expire after &gt;3 s unseen"], "sync"),
+        ("alert", "Alert", ["5 cumulative hits,", "60 s cooldown per track"], "alert"),
     ]
     focal, n, sw, rail_y = "threshold", len(steps), 176, 112
     x0 = (960 - n * sw) // 2
@@ -219,53 +220,81 @@ def pipeline(skin):
 
 
 def delivery(skin):
-    """이벤트 전달 순서: 탐지기에서 관제 화면까지 (Sequence)."""
+    """이벤트 전달 순서: 탐지기에서 관제 화면까지 (Sequence).
+
+    service/api.py 와 service/dashboard.html 의 실제 호출을 따른다. 관제 화면은 2초마다 세 주소를 한꺼번에 부르고,
+    화면 이미지는 이벤트마다 따로 받는다. QoS 1은 '적어도 한 번'이라 중복이 올 수 있어 서버가 event_id로 한 번만 저장한다.
+    """
     slug = "delivery" + ("-dark" if skin == "dark" else "")
     s = Svg(skin, slug, "How an alert reaches the operator",
-            "Sequence diagram: the detector publishes an event to the MQTT broker with QoS 1, the broker delivers it to "
-            "the API server, which stores it once by event id, and the dashboard polls the API every two seconds.", 960, 600)
+            "Sequence diagram: the detector publishes an event as Protobuf to the MQTT broker with QoS 1 and gets a "
+            "PUBACK. The broker delivers it to the API server, which stores it once by event_id in SQLite and then "
+            "acknowledges. Every two seconds the dashboard requests /health, /api/cameras and /api/events?limit=30 in "
+            "parallel and receives JSON. For each listed event that has a snapshot it requests "
+            "/api/events/{event_id}/snapshot separately and receives a JPEG. QoS 1 is at-least-once delivery: "
+            "duplicates are possible, and loss-free delivery across a broker restart was not verified.", 960, 776)
     c = s.c
     xs = {"det": 128, "broker": 368, "api": 608, "dash": 848}
     for x in xs.values():  # 생명선
-        s.add(f'<line x1="{x}" y1="96" x2="{x}" y2="508" stroke="{s.ink(0.22)}" stroke-width="1" stroke-dasharray="3,3"/>')
-    # 반복 구간 (관제 화면이 2초마다 묻는다)
-    s.add(f'<rect x="580" y="384" width="296" height="112" rx="4" fill="{s.ink(0.02 if skin == "light" else 0.04)}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
-    s.add(f'<rect x="580" y="384" width="40" height="16" rx="2" fill="{c["paper"]}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
-    s.add(f'<text x="600" y="396" fill="{c["muted"]}" font-size="8" font-family="{MONO}" text-anchor="middle" letter-spacing="0.12em">LOOP</text>')
-    s.add(f'<text x="632" y="396" fill="{c["muted"]}" font-size="8" font-family="{MONO}" letter-spacing="0.04em">[every 2 s]</text>')
+        s.add(f'<line x1="{x}" y1="96" x2="{x}" y2="688" stroke="{s.ink(0.22)}" stroke-width="1" stroke-dasharray="3,3"/>')
+    frame = s.ink(0.02 if skin == "light" else 0.04)
+    # 반복 구간: 관제 화면이 2초마다 세 주소를 한꺼번에 부른다
+    s.add(f'<rect x="572" y="392" width="312" height="288" rx="4" fill="{frame}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
+    s.add(f'<rect x="572" y="392" width="40" height="16" rx="2" fill="{c["paper"]}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
+    s.add(f'<text x="592" y="404" fill="{c["muted"]}" font-size="8" font-family="{MONO}" text-anchor="middle" letter-spacing="0.12em">LOOP</text>')
+    s.add(f'<text x="624" y="404" fill="{c["muted"]}" font-size="8" font-family="{MONO}" letter-spacing="0.04em">[every 2 s · 3 requests in parallel]</text>')
+    # 선택 구간: 화면 이미지가 있는 이벤트만, 목록과 별개의 요청으로 받는다
+    s.add(f'<rect x="588" y="576" width="280" height="92" rx="4" fill="{frame}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
+    s.add(f'<rect x="588" y="576" width="36" height="16" rx="2" fill="{c["paper"]}" stroke="{s.ink(0.22)}" stroke-width="1"/>')
+    s.add(f'<text x="606" y="588" fill="{c["muted"]}" font-size="8" font-family="{MONO}" text-anchor="middle" letter-spacing="0.12em">OPT</text>')
+    s.add(f'<text x="636" y="588" fill="{c["muted"]}" font-size="8" font-family="{MONO}" letter-spacing="0.04em">[event has a snapshot · lazy image]</text>')
     # 활성 막대
-    for x, y, h in ((364, 156, 96), (604, 252, 120), (604, 444, 40)):
+    for x, y, h in ((364, 156, 96), (604, 252, 120), (604, 448, 100), (604, 628, 32)):
         s.add(f'<rect x="{x}" y="{y}" width="8" height="{h}" fill="{s.ink(0.06)}" stroke="{c["muted"]}" stroke-width="0.8"/>')
-    # 메시지
+    # 메시지: MQTT
     s.line(128, 152, 364, 152)                       # 탐지기 → 브로커
     s.line(364, 192, 128, 192, dashed=True)          # 브로커 → 탐지기 (확인)
     s.line(372, 248, 604, 248)                       # 브로커 → 서버
     s.path("M 612 288 L 648 288 L 648 320 L 612 320")  # 서버 안에서 저장
     s.line(604, 368, 368, 368, dashed=True)          # 서버 → 브로커 (확인)
-    s.line(848, 440, 612, 440, kind="link")          # 화면 → 서버
-    s.line(612, 480, 848, 480, kind="accent")        # 서버 → 화면
-    s.label(246, 132, "PUBLISH · QOS 1")
+    # 메시지: HTTP (목록 조회 세 개는 동시에 나간다)
+    for y in (444, 472, 500):
+        s.line(848, y, 612, y, kind="link")          # 화면 → 서버
+    s.line(612, 544, 848, 544, kind="accent")        # 서버 → 화면 (JSON)
+    s.line(848, 624, 612, 624, kind="link")          # 화면 → 서버 (화면 이미지, 별도 요청)
+    s.line(612, 656, 848, 656, kind="accent")        # 서버 → 화면 (JPEG)
+    s.label(246, 132, "PUBLISH EVENT · PROTOBUF · QOS 1")
     s.label(246, 172, "PUBACK")
     s.label(488, 228, "DELIVER · QOS 1")
-    s.label(716, 298, "STORE ONCE BY ID")
+    s.label(728, 298, "STORE ONCE BY event_id")
     s.label(488, 348, "PUBACK")
-    s.label(730, 420, "GET /API/EVENTS", kind="accent")
-    s.label(730, 460, "ALERT + SNAPSHOT", kind="accent")
+    s.label(730, 424, "GET /health", kind="accent")
+    s.label(730, 452, "GET /api/cameras", kind="accent")
+    s.label(730, 480, "GET /api/events?limit=30", kind="accent")
+    s.label(730, 524, "JSON", kind="accent")
+    s.label(730, 604, "GET /api/events/{event_id}/snapshot", kind="accent")
+    s.label(730, 636, "JPEG", kind="accent")
     # 참여자
     s.box(56, 40, 144, 56, "Detector", "edge · stream/run.py", style="input")
     s.box(296, 40, 144, 56, "MQTT broker", "mosquitto", style="store")
     s.box(536, 40, 144, 56, "API server", "fastapi + sqlite", style="backend")
     s.box(776, 40, 144, 56, "Dashboard", "operator's browser", style="focal")
-    s.legend(532, [("call", "Message"), ("return", "Acknowledgement"), ("accent", "HTTP to and from the operator")])
+    s.legend(708, [("call", "Message"), ("return", "Acknowledgement"), ("accent", "HTTP between dashboard and API")])
     return slug, s.html("Sequence · edge-safety-vision", "How an alert reaches the operator")
 
 
 def lifecycle(skin):
-    """알림 상태 변화: 한 사람(추적 대상)이 거치는 상태 (State machine)."""
+    """알림 상태 변화: 트랙 하나가 거치는 상태 (State machine).
+
+    stream/tracker.py 의 규칙 그대로다. 관측 횟수는 트랙마다 누적하고 중간에 탐지가 빠져도 지워지지 않는다.
+    같은 사람이라도 3초 넘게 안 보이면 트랙이 지워지고, 다시 보이면 새 트랙이 된다.
+    """
     slug = "lifecycle" + ("-dark" if skin == "dark" else "")
-    s = Svg(skin, slug, "Alert lifecycle of one tracked person",
-            "State machine: a new no-helmet box becomes a candidate, is alerted on the fifth consecutive frame, "
-            "is alerted again every sixty seconds while still visible, and expires after three seconds unseen.", 960, 384)
+    s = Svg(skin, slug, "Alert lifecycle of one track",
+            "State machine: a new no-helmet box starts a track as a candidate. The track's fifth cumulative hit "
+            "sends the first alert; hits need not be in consecutive frames. While the track stays alive, a hit at "
+            "least sixty seconds after its last alert sends another. A track unseen for more than three seconds "
+            "is removed, so the same person can later start a new track.", 960, 384)
     c = s.c
     s.line(62, 176, 136, 176)                                     # 시작 → 후보
     s.line(296, 176, 400, 176, kind="accent")                     # 후보 → 알림
@@ -273,21 +302,21 @@ def lifecycle(skin):
     s.line(560, 176, 664, 176)                                    # 알림 → 만료
     s.path("M 216 216 L 216 272 Q 216 280 224 280 L 736 280 Q 744 280 744 272 L 744 222")  # 후보 → 만료
     s.line(824, 176, 886, 176)                                    # 만료 → 끝
-    s.label(99, 156, "NEW HEAD", width=60)
-    s.label(348, 156, "5TH FRAME", kind="accent")
-    s.label(480, 68, "STILL THERE 60 S")
-    s.label(612, 156, "UNSEEN 3 S")
-    s.label(480, 260, "UNSEEN 3 S")
+    s.label(99, 156, "NEW TRACK", width=64)
+    s.label(348, 156, "5TH HIT", kind="accent")
+    s.label(480, 68, "HIT &#8805;60 S AFTER LAST ALERT", width=160)
+    s.label(612, 156, "UNSEEN &gt;3 S", width=76)
+    s.label(480, 260, "UNSEEN &gt;3 S", width=76)
     s.label(855, 156, "REMOVE", width=48)
     s.add(f'<circle cx="56" cy="176" r="6" fill="{c["ink"]}"/>')
-    s.box(136, 136, 160, 80, "Candidate", "seen 1 to 4 frames", tag="STATE", rx=8, name_size=14)
+    s.box(136, 136, 160, 80, "Candidate", "1&#8211;4 cumulative hits", tag="STATE", rx=8, name_size=14)
     s.box(400, 136, 160, 80, "Alerted", "event published", tag="STATE", style="focal", rx=8, name_size=14)
-    s.box(664, 136, 160, 80, "Expired", "track forgotten", tag="STATE", style="store", rx=8, name_size=14)
+    s.box(664, 136, 160, 80, "Expired", "track removed", tag="STATE", style="store", rx=8, name_size=14)
     s.add(f'<circle cx="896" cy="176" r="8" fill="none" stroke="{c["ink"]}" stroke-width="1"/>')
     s.add(f'<circle cx="896" cy="176" r="5" fill="{c["ink"]}"/>')
     s.legend(316, [("state", "State"), ("focal", "Alert is sent here"), ("accent", "Transition that sends the first alert"),
                    ("call", "Other transition")])
-    return slug, s.html("State machine · edge-safety-vision", "Alert lifecycle of one tracked person")
+    return slug, s.html("State machine · edge-safety-vision", "Alert lifecycle of one track")
 
 
 if __name__ == "__main__":

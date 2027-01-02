@@ -208,7 +208,8 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
       <path class="e" d="M536 150 H634" marker-end="url(#ar)"/>
       <text class="el a" x="585" y="142" text-anchor="middle">boxes</text>
       <path class="e" d="M670 226 V354" marker-end="url(#ar)"/>
-      <text class="el a" x="660" y="254" text-anchor="end">MQTT · Protobuf</text>
+      <text class="el a" x="663" y="248" text-anchor="end">MQTT · Protobuf · QoS 1</text>
+      <text class="el" x="663" y="262" text-anchor="end">status: JSON · QoS 0</text>
       <path class="e" d="M634 390 H536" marker-end="url(#ar)"/>
       <text class="el a" x="585" y="382" text-anchor="middle">QoS 1</text>
       <path class="e" d="M464 390 H148" marker-end="url(#ar)"/>
@@ -239,9 +240,9 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
       <div class="tile"><img src="%%ICON_onnxruntime%%" alt=""></div>
       <div class="name"><span>ONNX Runtime</span></div><div class="role"><span>yolo11n · cpu</span></div>
     </div>
-    <div class="node" style="left:604px;top:120px">
+    <div class="node" style="left:580px;top:120px;width:180px">
       <div class="tile"><img src="%%ICON_rule%%" alt=""></div>
-      <div class="name"><span>Track + alert rule</span></div><div class="role"><span>once per person</span></div>
+      <div class="name"><span>IoU tracking + alert rules</span></div><div class="role"><span>60 s per-track cooldown</span></div>
     </div>
     <div class="node" style="left:604px;top:360px">
       <div class="tile"><img src="%%ICON_mosquitto%%" alt=""></div>

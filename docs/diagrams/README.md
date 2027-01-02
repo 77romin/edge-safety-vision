@@ -7,6 +7,10 @@ README의 그림은 모두 이 폴더의 원본에서 만든다. 그림 속 글�
 | 아키텍처 | `architecture.draft.html` + `icons/` | [stack-diagram](https://github.com/caru-ini/stack-diagram) |
 | 인식 파이프라인 · 알림 상태 변화 · 이벤트 전달 순서 | `make_design_diagrams.py` | [diagram-design](https://github.com/cathrynlavery/diagram-design), blueprint 스타일 |
 | 그래프 | `tools/readme_charts.py` | matplotlib. 숫자는 `docs/` 의 측정 결과 파일에서 읽는다 |
+| 인식 과정 4컷 (`docs/assets/steps/`) | `tools/readme_steps.py` | OpenCV. `samples/site1_1080p.mp4` 와 `weights/best.onnx` 가 필요하다 |
+
+그림을 고칠 때는 보이는 글자뿐 아니라 SVG의 `title`·`desc`, README 4개 언어판의 `alt` 도 같이 고친다.
+PNG 위에 글자를 덧그리지 않고, 항상 원본을 고친 뒤 다시 찍는다.
 
 ## 다시 만들기
 
@@ -28,7 +32,14 @@ done; done
 
 # 그래프
 python tools/readme_charts.py
+
+# 인식 과정 4컷 (샘플 영상이 있어야 한다)
+python tools/readme_steps.py --video samples/site1_1080p.mp4 --out docs/assets/steps
 ```
+
+- 그래프에서 주황은 나빠진 결과(임계값을 낮춘 대가로 늘어난 오탐)에만 쓴다. 나머지는 회색(바꾸기 전)과 파랑(바꾼 뒤)이다.
+- 4컷의 박스와 점수는 모델 출력 그대로다. 이름표끼리 겹치면 이름표의 위치만 옮긴다.
+- 저장된 4컷과 `steps.json` 은 OpenCV 5.1.0에서 만든 것이다. OpenCV 5.0.0에서는 같은 프레임의 `helmet` 후보 점수가 0.114가 아니라 0.116으로 나왔다. 영상 디코딩의 차이로 보인다. 다시 만들 때는 `steps.json` 이 바뀌지 않는지 확인한다.
 
 PNG를 찍으려면 Playwright와 Chromium이 필요하다. 글꼴은 Geist와 Geist Mono(SIL OFL)를 쓴다.
 
