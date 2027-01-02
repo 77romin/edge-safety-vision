@@ -1,0 +1,146 @@
+{
+  "when": "2027-01-03 00:54:30",
+  "events_per_scenario": 20,
+  "wait_s": 40,
+  "mosquitto": "2.1.4",
+  "paho_mqtt": "2.2.0",
+  "autosave_interval_s": 5,
+  "configs": {
+    "저장 끔 (지금 설정)": "docker/mosquitto.conf",
+    "저장 켬": "docker/mosquitto.persist.conf"
+  },
+  "rows": [
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "after_restart",
+      "title": "브로커 정상 재시작 → 그 뒤에 발행",
+      "sent": 20,
+      "delivered": 20,
+      "lost": 0,
+      "seconds": 17.1
+    },
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "while_down",
+      "title": "브로커가 꺼져 있는 동안 발행 (탐지기는 계속 실행, 5번으로 나눠서)",
+      "sent": 20,
+      "delivered": 8,
+      "lost": 12,
+      "per_round": [
+        0,
+        0,
+        0,
+        4,
+        4
+      ],
+      "sent_per_round": 4,
+      "seconds": 95.7
+    },
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "while_down_exit",
+      "title": "브로커가 꺼져 있는 동안 발행하고 탐지기가 종료",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "per_round": [
+        0
+      ],
+      "sent_per_round": 20,
+      "seconds": 43.7
+    },
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "held_restart",
+      "title": "API 중지 중 발행(브로커가 보관) → 브로커 정상 재시작",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "seconds": 42.9
+    },
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "held_kill_late",
+      "title": "API 중지 중 발행 → 10초 뒤 브로커 강제 종료",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "seconds": 53.2
+    },
+    {
+      "config": "저장 끔 (지금 설정)",
+      "scenario": "held_kill_now",
+      "title": "API 중지 중 발행 → 곧바로 브로커 강제 종료",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "seconds": 43.1
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "after_restart",
+      "title": "브로커 정상 재시작 → 그 뒤에 발행",
+      "sent": 20,
+      "delivered": 20,
+      "lost": 0,
+      "seconds": 17.0
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "while_down",
+      "title": "브로커가 꺼져 있는 동안 발행 (탐지기는 계속 실행, 5번으로 나눠서)",
+      "sent": 20,
+      "delivered": 20,
+      "lost": 0,
+      "per_round": [
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sent_per_round": 4,
+      "seconds": 22.8
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "while_down_exit",
+      "title": "브로커가 꺼져 있는 동안 발행하고 탐지기가 종료",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "per_round": [
+        0
+      ],
+      "sent_per_round": 20,
+      "seconds": 43.5
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "held_restart",
+      "title": "API 중지 중 발행(브로커가 보관) → 브로커 정상 재시작",
+      "sent": 20,
+      "delivered": 20,
+      "lost": 0,
+      "seconds": 2.1
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "held_kill_late",
+      "title": "API 중지 중 발행 → 10초 뒤 브로커 강제 종료",
+      "sent": 20,
+      "delivered": 20,
+      "lost": 0,
+      "seconds": 11.9
+    },
+    {
+      "config": "저장 켬",
+      "scenario": "held_kill_now",
+      "title": "API 중지 중 발행 → 곧바로 브로커 강제 종료",
+      "sent": 20,
+      "delivered": 0,
+      "lost": 20,
+      "seconds": 42.9
+    }
+  ]
+}
